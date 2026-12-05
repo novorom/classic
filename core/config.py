@@ -19,7 +19,7 @@ class PathSettings(BaseModel):
 
 class ProviderSettings(BaseModel):
     story: str = "gemini"
-    image: str = "pollinations"
+    image: str = "local_sd_turbo"
     tts: str = "gtts"
 
 

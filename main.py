@@ -7,6 +7,7 @@ from pathlib import Path
 
 from core.config import ProjectConfig
 from core.pipeline import ClassicsPipeline
+from core.models.story import Story
 from core.utils.logging import configure_logging
 
 
@@ -18,8 +19,10 @@ async def async_main() -> int:
     topic = os.getenv("TOPIC", "").strip() or None
 
     try:
+        story_file = os.environ.get("CLASSIC_STORY_FILE", "").strip()
+        story = Story.model_validate_json((root / story_file).read_bytes()) if story_file else None
         pipeline = ClassicsPipeline(config, logger)
-        result = await pipeline.run(topic)
+        result = await pipeline.run(topic, story=story)
     except Exception:
         logger.exception("Pipeline failed")
         return 1
