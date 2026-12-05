@@ -40,8 +40,8 @@ def test_pipeline_adds_final_question_clip(tmp_path):
         ),
     )
 
-    image_paths = [tmp_path / "scene_01.jpg", tmp_path / "scene_02.jpg"]
-    audio_paths = [tmp_path / "scene_01.mp3", tmp_path / "scene_02.mp3", tmp_path / "scene_03.mp3"]
+    image_paths = [tmp_path / "hook.jpg", tmp_path / "scene_01.jpg", tmp_path / "scene_02.jpg"]
+    audio_paths = [tmp_path / "hook.mp3", tmp_path / "scene_01.mp3", tmp_path / "scene_02.mp3", tmp_path / "ending.mp3"]
 
     pipeline.video_engine = VideoEngine(config, pipeline.video_engine.camera, pipeline.logger)
     pipeline.subtitle_engine = SubtitleEngine(config, pipeline.logger)
@@ -54,8 +54,8 @@ def test_pipeline_adds_final_question_clip(tmp_path):
 
     assets, durations = pipeline._build_scene_assets(story, image_paths, audio_paths)
 
-    assert len(assets) == 3
-    assert len(durations) == 3
+    assert len(assets) == 4
+    assert len(durations) == 4
     assert assets[-1].text == story.ending_question
-    assert assets[-1].index == 9
+    assert assets[-1].index == 3
     assert assets[-1].stinger_path is not None

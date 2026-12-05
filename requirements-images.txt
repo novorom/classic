@@ -1,0 +1,4 @@
+diffusers==0.35.2
+transformers==4.56.2
+accelerate==1.10.1
+piper-tts==1.4.0

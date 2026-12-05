@@ -1,0 +1,62 @@
+{
+  "title": "Corazón de perro",
+  "topic": "Corazón de perro de Mijaíl Bulgákov",
+  "hook": "¿Qué pasaría si un perro se convirtiera en ciudadano de Moscú?",
+  "scenes": [
+    {
+      "index": 1,
+      "text": "Moscú, 1925. Un perro callejero busca refugio en pleno invierno.",
+      "image_prompt": "Wide establishing shot of a deserted snow-covered Moscow street in the 1920s, old stone houses, amber windows and horse-drawn sleigh, a small shaggy brown dog near the center, cold blue dusk"
+    },
+    {
+      "index": 2,
+      "text": "El profesor Preobrazhenski lo recoge y le pone de nombre Shárik.",
+      "image_prompt": "A stately bearded doctor in a long wool coat crouches to offer food to a small shaggy brown stray dog by a warm stone doorway in snowy Moscow, period drama, intimate portrait"
+    },
+    {
+      "index": 3,
+      "text": "En su consulta, el médico y su ayudante preparan un experimento imposible.",
+      "image_prompt": "Antique Moscow laboratory in 1925, a clean brass microscope and unlabeled glass jars on an oak table, dim green desk lamp, two clothed physicians in white coats quietly preparing notes, no surgery"
+    },
+    {
+      "index": 4,
+      "text": "Shárik empieza a hablar y adopta una nueva identidad: Shárikov.",
+      "image_prompt": "A bewildered rough-haired young man in an ill-fitting dark suit considers his reflection in a large oval hallway mirror, 1920s Moscow apartment interiors, quiet dramatic mood, no readable words"
+    },
+    {
+      "index": 5,
+      "text": "La convivencia se vuelve insoportable: el experimento no hace una persona mejor.",
+      "image_prompt": "Three adults around a dark wooden dining table in a historic Moscow apartment, tense glances, untidy table with tea glasses and an overturned chair, warm chandelier, focus on the foreground"
+    },
+    {
+      "index": 6,
+      "text": "Bulgákov convierte esta transformación en una sátira del hombre nuevo soviético.",
+      "image_prompt": "Layered paper sheets of a handwritten manuscript on a lamplit writing desk, fountain pen and dark spectacles, evening window overlooking old Moscow rooftops, no legible letters"
+    },
+    {
+      "index": 7,
+      "text": "El relato no se publicó en la Unión Soviética hasta 1987.",
+      "image_prompt": "A reader in a simple 1980s Soviet reading room holds a thin open literary journal under a yellow reading lamp, neat shelves and coats behind, page has no readable text"
+    },
+    {
+      "index": 8,
+      "text": "Su pregunta sigue viva: ¿podemos fabricar por la fuerza una persona distinta?",
+      "image_prompt": "Quiet dawn snow on an empty historic Moscow courtyard, a small brown dog leaving pawprints and looking back near a wrought-iron gate, wide-angle frame, hopeful warm light"
+    }
+  ],
+  "ending_question": "¿Tú cómo interpretas el final de Corazón de perro?",
+  "social": {
+    "youtube_title": "Corazón de perro: el hombre nuevo de Bulgákov #shorts",
+    "youtube_description": "Corazón de perro, de Mijaíl Bulgákov: una sátira escrita en 1925 sobre la idea de rehacer a una persona por la fuerza. Ilustraciones generadas para este vídeo. #literaturarusa #bulgakov #libros",
+    "instagram_caption": "Corazón de perro, de Mijaíl Bulgákov: una sátira escrita en 1925 sobre la idea de rehacer a una persona por la fuerza. Ilustraciones generadas para este vídeo. #literaturarusa #bulgakov #libros",
+    "tiktok_caption": "Corazón de perro, de Mijaíl Bulgákov: una sátira escrita en 1925 sobre la idea de rehacer a una persona por la fuerza. Ilustraciones generadas para este vídeo. #literaturarusa #bulgakov #libros",
+    "hashtags": [
+      "#literaturarusa",
+      "#bulgakov",
+      "#libros"
+    ]
+  },
+  "book_title": "Corazón de perro",
+  "author": "Mijaíl Bulgákov",
+  "created_at": "2026-12-05T13:07:36.857863Z"
+}

@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from core.config import ProjectConfig
 from core.models.story import Story
 from core.providers.base import ImageProvider
-from core.utils.image import verify_image
+from core.utils.image import is_usable_illustration
 
 
 FINAL_ARTIFACTS = [
@@ -38,7 +38,7 @@ class ImageEngine:
         paths: list[Path] = []
         
         # Generate hook image first
-        hook_output = self.image_dir / f"scene_hook.jpg"
+        hook_output = self.image_dir / "scene_hook.jpg"
         hook_prompt = (
             f"Dramatic opening scene evoking {story.topic}, "
             "mysterious atmosphere, 19th century Russia, "
@@ -47,8 +47,7 @@ class ImageEngine:
         )
         self.logger.info("Generating hook image")
         hook_path = self.provider.generate_image(hook_prompt, hook_output)
-        if not verify_image(hook_path, self.config.video.size):
-            self.logger.warning("Hook image had wrong size after generation: %s", hook_path)
+        self._require_usable(hook_path)
         paths.append(hook_path)
         
         # Generate scene images
@@ -56,9 +55,9 @@ class ImageEngine:
             output = self.image_dir / f"scene_{scene.index:02}.jpg"
             self.logger.info("Generating image %s/%s", scene.index, len(story.scenes))
             path = self.provider.generate_image(scene.image_prompt, output)
-            if not verify_image(path, self.config.video.size):
-                self.logger.warning("Image had wrong size after generation: %s", path)
+            self._require_usable(path)
             paths.append(path)
+        self._require_distinct(paths)
         return paths
 
     def generate_final_book_image(self, story: Story) -> Path:
@@ -76,9 +75,7 @@ class ImageEngine:
             f"{artifact} resting in a lower corner, {background}, warm candlelight, "
             "centered symmetrical composition, no readable letters on the cover"
         )
-        self.provider.generate_image(prompt, raw)
-        if not verify_image(raw, self.config.video.size):
-            self.logger.warning("Final book image had wrong size after generation: %s", raw)
+        self._require_usable(self.provider.generate_image(prompt, raw))
         return self._overlay_book_credits(raw, output, work, author)
 
     def _final_artifact(self, topic: str) -> tuple[str, str]:
@@ -188,12 +185,20 @@ class ImageEngine:
                     continue
         return ImageFont.load_default()
 
-    def generate_thumbnail(self, story: Story) -> Path:
+    def _require_usable(self, path: Path) -> None:
+        with Image.open(path) as image:
+            if image.size != self.config.video.size or not is_usable_illustration(image):
+                raise ValueError(f"Invalid or blank illustration: {path.name}")
+
+    def _require_distinct(self, paths: list[Path]) -> None:
+        seen: set[bytes] = set()
+        for path in paths:
+            with Image.open(path) as image:
+                signature = image.convert("RGB").resize((40, 40)).tobytes()
+            if signature in seen:
+                raise ValueError(f"Repeated illustration: {path.name}")
+            seen.add(signature)
+
+    def generate_thumbnail(self, story: Story, hook_image: Path) -> Path:
         output = self.config.paths.output / "thumbnail.jpg"
-        prompt = (
-            f"Dramatic cinematic portrait evoking {story.topic}, 19th century Russia, "
-            "classic literature, expressive face, candlelight, photorealistic thumbnail, "
-            "vertical composition, no text"
-        )
-        self.provider.generate_image(prompt, output)
-        return output
+        return self._overlay_book_credits(hook_image, output, *story.book_credits())

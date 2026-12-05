@@ -22,8 +22,9 @@ class SubtitleEngine:
         # Key the cache on both the text and the source image so different
         # background images (e.g. per-topic final book slide) never collide.
         text_hash = hashlib.md5(text.encode("utf-8")).hexdigest()[:8]
-        image_hash = hashlib.md5(str(image_path).encode("utf-8")).hexdigest()[:8]
-        output = self.subtitle_dir / f"scene_{index:02}_{text_hash}_{image_hash}.jpg"
+        image_hash = hashlib.sha256(image_path.read_bytes()).hexdigest()[:12]
+        style_hash = hashlib.sha256(self.config.subtitles.model_dump_json().encode()).hexdigest()[:8]
+        output = self.subtitle_dir / f"scene_{index:02}_{text_hash}_{image_hash}_{style_hash}_v2.jpg"
         
         # Return cached version if exists
         if output.exists():
@@ -34,57 +35,62 @@ class SubtitleEngine:
             image = cover_resize(image.convert("RGB"), self.config.video.size).convert("RGBA")
         width, height = image.size
         font = self._font()
-        lines = wrap_subtitle(text.upper(), self.config.subtitles.max_chars_per_line)
-        line_height = int(self.config.subtitles.font_size * 1.18)
+        lines = wrap_subtitle(text, self.config.subtitles.max_chars_per_line)
+        stroke = max(1, round(self.config.subtitles.stroke_width * width / 1080))
+        max_line_width = width * 0.71
+        for size in range(font.size, 7, -1):
+            if max((font.getlength(line) for line in lines), default=0) + stroke * 2 <= max_line_width:
+                break
+            font = self._font(size - 1)
+        line_height = round(font.size * 1.25)
         total_height = max(line_height * len(lines), line_height)
-        y0 = height - self.config.subtitles.bottom_margin - total_height
+        y0 = height - max(round(height * 0.18), round(self.config.subtitles.bottom_margin * height / 1920)) - total_height
+        center_x = round(width * 0.46)
 
         overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(overlay)
         max_width = 0
         for line in lines:
-            bbox = draw.textbbox((0, 0), line, font=font, stroke_width=self.config.subtitles.stroke_width)
+            bbox = draw.textbbox((0, 0), line, font=font, stroke_width=stroke)
             max_width = max(max_width, bbox[2] - bbox[0])
-        box_padding_x = 34
-        box_padding_y = 22
+        box_padding_x = max(4, round(width * 0.027))
+        box_padding_y = max(4, round(height * 0.010))
         box = (
-            width // 2 - max_width // 2 - box_padding_x,
+            center_x - max_width // 2 - box_padding_x,
             y0 - box_padding_y,
-            width // 2 + max_width // 2 + box_padding_x,
+            center_x + max_width // 2 + box_padding_x,
             y0 + total_height + box_padding_y,
         )
-        draw.rounded_rectangle(box, radius=18, fill=(0, 0, 0, self.config.subtitles.box_opacity))
+        draw.rounded_rectangle(box, radius=max(4, round(width * 0.023)), fill=(0, 0, 0, self.config.subtitles.box_opacity))
         image = Image.alpha_composite(image, overlay)
 
         draw = ImageDraw.Draw(image)
         for line_index, line in enumerate(lines):
             y = y0 + line_index * line_height + line_height // 2
             draw.text(
-                (width // 2, y),
+                (center_x, y),
                 line,
                 font=font,
                 anchor="mm",
                 fill=self.config.subtitles.text_color,
                 stroke_fill=self.config.subtitles.stroke_color,
-                stroke_width=self.config.subtitles.stroke_width,
+                stroke_width=stroke,
             )
 
         image.convert("RGB").save(output, quality=95, optimize=True)
         return output
 
-    def write_srt(self, lines: list[str], durations: list[float]) -> Path:
+    def write_srt(self, lines: list[str], durations: list[float], *, starts: list[float]) -> Path:
         output = self.config.paths.output / "subtitles.srt"
-        cursor = 0.0
         blocks: list[str] = []
-        for index, (line, duration) in enumerate(zip(lines, durations), start=1):
-            start = cursor
-            end = cursor + duration
+        for index, (line, duration, start) in enumerate(zip(lines, durations, starts, strict=True), start=1):
+            end = start + duration
             blocks.append(f"{index}\n{srt_timestamp(start)} --> {srt_timestamp(end)}\n{line}\n")
-            cursor = end
         output.write_text("\n".join(blocks), encoding="utf-8")
         return output
 
-    def _font(self) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    def _font(self, size: int | None = None) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+        size = size or max(12, round(self.config.subtitles.font_size * self.config.video.width / 1080))
         candidates = [
             self.config.subtitles.font_file,
             str(self.config.paths.fonts / "BebasNeue.ttf"),
@@ -95,7 +101,7 @@ class SubtitleEngine:
         for candidate in candidates:
             if candidate and Path(candidate).exists():
                 try:
-                    return ImageFont.truetype(candidate, self.config.subtitles.font_size)
+                    return ImageFont.truetype(candidate, size)
                 except Exception:
                     continue
-        return ImageFont.load_default()
+        return ImageFont.load_default(size=size)

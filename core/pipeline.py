@@ -13,9 +13,11 @@ from core.engines.story_engine import StoryEngine
 from core.engines.subtitle_engine import SubtitleEngine
 from core.engines.video_engine import VideoEngine
 from core.models.assets import RenderResult, SceneAssets
+from core.models.story import Story
 from core.providers.edge_tts_provider import EdgeTTSProvider
 from core.providers.gemini_provider import GeminiStoryProvider
-from core.providers.pollinations_provider import PollinationsImageProvider
+from core.providers.local_image_provider import LocalImageProvider
+from core.providers.piper_provider import PiperTTSProvider
 from core.providers.gtts_provider import GTTSProvider
 
 
@@ -24,10 +26,14 @@ class ClassicsPipeline:
         self.config = config
         self.logger = logger
         self.story_engine = StoryEngine(config, GeminiStoryProvider(config, logger), logger)
-        self.image_engine = ImageEngine(config, PollinationsImageProvider(config, logger), logger)
+        if config.providers.image != "local_sd_turbo":
+            raise ValueError(f"Unknown image provider: {config.providers.image}")
+        self.image_engine = ImageEngine(config, LocalImageProvider(config, logger), logger)
         
         # Select TTS provider based on settings
-        if config.providers.tts == "gtts":
+        if config.providers.tts == "piper":
+            tts_provider = PiperTTSProvider(config, logger)
+        elif config.providers.tts == "gtts":
             tts_provider = GTTSProvider(config, logger)
         else:
             tts_provider = EdgeTTSProvider(config, logger)
@@ -38,25 +44,27 @@ class ClassicsPipeline:
         self.video_engine = VideoEngine(config, CameraEngine(), logger)
         self.publishing_engine = PublishingEngine(config, logger)
 
-    async def run(self, topic: str | None = None) -> RenderResult:
+    async def run(self, topic: str | None = None, *, story: Story | None = None) -> RenderResult:
         self.config.ensure_directories()
         self.logger.info("Starting Russian Classics Engine")
 
-        story = self.story_engine.generate(topic)
+        story = story or self.story_engine.generate(topic)
+        if [scene.index for scene in story.scenes] != list(range(1, self.config.story.scene_count + 1)):
+            raise ValueError(f"Expected {self.config.story.scene_count} consecutively numbered story scenes")
         story_path = self.publishing_engine.write_story(story)
         social_paths = self.publishing_engine.write_social_files(story)
 
         image_paths = self.image_engine.generate_scene_images(story)
-        thumbnail_path = self.image_engine.generate_thumbnail(story)
+        thumbnail_path = self.image_engine.generate_thumbnail(story, image_paths[0])
 
         lines = story.narration_lines()
         audio_paths = await self.audio_engine.generate_voiceovers(lines)
 
         assets, durations = self._build_scene_assets(story, image_paths, audio_paths)
 
-        subtitle_path = self.subtitle_engine.write_srt(lines, durations)
-        video_path = self.video_engine.render(assets, self.config.paths.output / "video.mp4")
-        duration = sum(durations)
+        video_path, starts, ends = self.video_engine.render(assets, self.config.paths.output / "video.mp4")
+        subtitle_path = self.subtitle_engine.write_srt(lines, durations, starts=starts)
+        duration = ends[-1]
 
         result = RenderResult(
             video_path=video_path,
@@ -83,10 +91,14 @@ class ClassicsPipeline:
         assets: list[SceneAssets] = []
         durations: list[float] = []
         
-        # Match narration_lines: [hook, scene1.text, scene2.text, ..., ending_question]
-        # With images: [image1, image2, ..., image8, image8_reused]
-        # With audio: [hook_audio, scene1_audio, ..., scene8_audio, ending_audio]
-        
+        expected_images = len(story.scenes) + 1
+        expected_audio = len(story.scenes) + 2
+        if len(image_paths) != expected_images or len(audio_paths) != expected_audio:
+            raise ValueError(
+                f"Incomplete reel: expected {expected_images} images and {expected_audio} audio clips, "
+                f"got {len(image_paths)} images and {len(audio_paths)} audio clips"
+            )
+
         # Hook scene (index 0)
         hook_audio = audio_paths[0]
         hook_image = image_paths[0]
@@ -113,7 +125,7 @@ class ClassicsPipeline:
         
         # Regular scenes (indices 1-8)
         for scene_index, (scene, image_path, audio_path) in enumerate(
-            zip(story.scenes, image_paths[1:], audio_paths[1:len(story.scenes)+1]), start=1
+            zip(story.scenes, image_paths[1:], audio_paths[1:-1], strict=True), start=1
         ):
             duration = self.video_engine.audio_duration(audio_path)
             durations.append(duration)
@@ -137,20 +149,21 @@ class ClassicsPipeline:
             )
         
         # Final question scene (index 9) — always a dedicated book slide, not a reused image
+        final_index = len(story.scenes) + 1
         final_audio = audio_paths[-1]
         final_image = self.image_engine.generate_final_book_image(story)
         final_duration = self.video_engine.audio_duration(final_audio)
         durations.append(final_duration)
         ambient_path, accent_path, whisper_path = self.sound_engine.prepare_scene_layers(
-            9, story.ending_question, final_duration, is_final_scene=True, salt=story.topic
+            final_index, story.ending_question, final_duration, is_final_scene=True, salt=story.topic
         )
         stinger_path = self.sound_engine.prepare_final_stinger(
-            9, story.ending_question, final_duration, salt=story.topic
+            final_index, story.ending_question, final_duration, salt=story.topic
         )
-        subtitle_image = self.subtitle_engine.burn(final_image, story.ending_question, 9)
+        subtitle_image = self.subtitle_engine.burn(final_image, story.ending_question, final_index)
         assets.append(
             SceneAssets(
-                index=9,
+                index=final_index,
                 text=story.ending_question,
                 image_path=final_image,
                 subtitle_image_path=subtitle_image,
