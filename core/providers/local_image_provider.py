@@ -25,6 +25,16 @@ STYLE = (
 )
 
 
+def prefer_bfloat16(cpu_flags: str, mode: str = "auto") -> bool:
+    """CPU fp32 is markedly faster than emulated BF16."""
+    if mode == "fp32":
+        return False
+    if mode != "auto":
+        raise ValueError(f"Unknown CLASSIC_IMAGE_DTYPE mode: {mode}")
+    flags = set(cpu_flags.lower().split())
+    return bool({"avx512_bf16", "amx_bf16"} & flags)
+
+
 class LocalImageProvider(ImageProvider):
     """Run a local CPU model, without a generation service, key, or metered API."""
 
@@ -48,16 +58,23 @@ class LocalImageProvider(ImageProvider):
             opts = {"revision": MODEL_REVISION, "token": False}
             source = MODEL_ID
 
-        self.logger.info("Loading local SD-Turbo illustration model on CPU")
+        try:
+            flags = Path("/proc/cpuinfo").read_text(encoding="utf-8")
+        except OSError:
+            flags = ""
+        use_bf16 = prefer_bfloat16(flags, os.getenv("CLASSIC_IMAGE_DTYPE", "auto").strip().lower())
+        dtype = torch.bfloat16 if use_bf16 else torch.float32
+        self.logger.info("Loading local SD-Turbo on CPU (%s, %d threads)", dtype, torch.get_num_threads())
         pipe = AutoPipelineForText2Image.from_pretrained(
             source,
             variant="fp16",
             use_safetensors=True,
-            torch_dtype=torch.bfloat16,
+            torch_dtype=dtype,
             requires_safety_checker=False,
             **opts,
         )
         pipe.to("cpu")
+        pipe.unet.to(memory_format=torch.channels_last)
         pipe.set_progress_bar_config(disable=True)
         return pipe
 
@@ -66,6 +83,7 @@ class LocalImageProvider(ImageProvider):
         from transformers import AutoImageProcessor, AutoModelForImageClassification
 
         if self._screen is None:
+            self.logger.info("Loading local illustration safety classifier")
             local = os.environ.get("CLASSIC_IMAGE_SCREEN_DIR", "").strip()
             source = local or SCREEN_ID
             opts = {"local_files_only": True} if local else {"revision": SCREEN_REVISION, "token": False}
@@ -90,6 +108,7 @@ class LocalImageProvider(ImageProvider):
 
         for attempt in range(2):
             seed = int.from_bytes(hashlib.sha256(f"{attempt}:{prompt}".encode()).digest()[:4], "big")
+            self.logger.info("Drawing %s, attempt %d", output_path.name, attempt + 1)
             result = self._pipe(
                 f"{prompt}, {STYLE}",
                 width=WIDTH,
@@ -98,6 +117,7 @@ class LocalImageProvider(ImageProvider):
                 guidance_scale=0.0,
                 generator=torch.Generator(device="cpu").manual_seed(seed),
             )
+            self.logger.info("Drew %s; checking image quality and safety", output_path.name)
             if result.nsfw_content_detected and any(result.nsfw_content_detected):
                 continue
             image: Image.Image = cover_resize(result.images[0], self.config.video.size)
