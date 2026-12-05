@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from core.config import ProjectConfig
 from core.engines.image_engine import ImageEngine
@@ -13,7 +13,9 @@ from core.providers.base import ImageProvider
 class _StubImageProvider(ImageProvider):
     def generate_image(self, prompt, output_path):
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        Image.new("RGB", (1080, 1920), (20, 16, 12)).save(output_path)
+        image = Image.new("RGB", (1080, 1920), (20, 16, 12))
+        ImageDraw.Draw(image).ellipse((100, 200, 980, 1720), fill=(165, 115, 64))
+        image.save(output_path)
         return output_path
 
 

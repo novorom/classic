@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -27,10 +28,14 @@ class VideoEngine:
         finally:
             clip.close()
 
-    def render(self, assets: list[SceneAssets], output_path: Path) -> Path:
+    def render(self, assets: list[SceneAssets], output_path: Path) -> tuple[Path, list[float], list[float]]:
         import moviepy as mp
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
+        if not assets or [asset.index for asset in assets] != list(range(len(assets))):
+            raise ValueError("Missing or out-of-order slides")
+        pending = output_path.with_name(f"{output_path.stem}.pending.mp4")
+        pending.unlink(missing_ok=True)
         clips = []
         audio_clips = []
         mixed_audio_clips = []
@@ -78,40 +83,61 @@ class VideoEngine:
             clips.append(video.with_audio(mixed_audio))
 
         final = mp.concatenate_videoclips(clips, method="compose")
-        self.logger.info("Writing video to %s", output_path)
-        final.write_videofile(
-            str(output_path),
-            fps=self.config.video.fps,
-            codec=self.config.video.codec,
-            audio_codec=self.config.video.audio_codec,
-            temp_audiofile=str(output_path.with_suffix(".temp-audio.m4a")),
-            remove_temp=True,
-            preset=self.config.video.preset,
-            ffmpeg_params=[
-                "-movflags",
-                "+faststart",
-                "-pix_fmt",
-                "yuv420p",
-                "-crf",
-                str(self.config.video.crf),
-            ],
-            logger=None,
-        )
+        starts = [float(t) for t in final.timings[:-1]]
+        ends = [float(t) for t in final.timings[1:]]
+        self.logger.info("Writing video to %s", pending)
+        try:
+            final.write_videofile(
+                str(pending),
+                fps=self.config.video.fps,
+                codec=self.config.video.codec,
+                audio_codec=self.config.video.audio_codec,
+                temp_audiofile=str(output_path.with_suffix(".temp-audio.m4a")),
+                remove_temp=True,
+                preset=self.config.video.preset,
+                ffmpeg_params=[
+                    "-movflags", "+faststart", "-pix_fmt", "yuv420p",
+                    "-crf", str(self.config.video.crf),
+                ],
+                logger=None,
+            )
+            self._verify_rendered_slides(pending, clips, starts, ends)
+            pending.replace(output_path)
+        finally:
+            pending.unlink(missing_ok=True)
+            final.close()
+            for clip in [*audio_clips, *mixed_audio_clips, *clips]:
+                try:
+                    clip.close()
+                except Exception:
+                    pass
+        return output_path, starts, ends
 
-        final.close()
-        for clip in audio_clips:
-            try:
-                clip.close()
-            except Exception:
-                pass
-        for clip in mixed_audio_clips:
-            try:
-                clip.close()
-            except Exception:
-                pass
-        for clip in clips:
-            clip.close()
-        return output_path
+    def _verify_rendered_slides(self, path: Path, clips, starts, ends) -> None:
+        """Decode one midpoint per slide and compare it with its expected image."""
+        width, height = 48, 86
+        for index, (clip, start, end) in enumerate(zip(clips, starts, ends, strict=True)):
+            # Use an actual frame timestamp, comfortably away from transitions.
+            fps = self.config.video.fps
+            frame_time = round((start + end) / 2 * fps) / fps
+            if not start < frame_time < end:
+                raise RuntimeError(f"No rendered midpoint for slide {index + 1}")
+            data = subprocess.run(
+                ["ffmpeg", "-v", "error", "-ss", f"{frame_time - 0.0001:.6f}", "-i", str(path),
+                 "-frames:v", "1", "-vf", f"scale={width}:{height}:flags=area",
+                 "-pix_fmt", "rgb24", "-threads", "1", "-f", "rawvideo", "pipe:1"],
+                check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20,
+            ).stdout
+            if len(data) != width * height * 3:
+                raise RuntimeError(f"Cannot decode final video slide {index + 1}")
+            actual = np.frombuffer(data, np.uint8).reshape((height, width, 3)).astype(np.int16)
+            expected = Image.fromarray(clip.get_frame(frame_time - start)).resize(
+                (width, height), Image.Resampling.BOX
+            )
+            error = float(np.abs(actual - np.asarray(expected, dtype=np.int16)).mean())
+            if error > 11:
+                raise RuntimeError(f"Rendered slide {index + 1} differs from source ({error:.1f})")
+        self.logger.info("Verified %d slide midpoints in encoded MP4", len(clips))
 
     def _animated_image_clip(self, image_path: Path, scene_index: int, duration: float):
         import moviepy as mp

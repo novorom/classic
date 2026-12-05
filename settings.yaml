@@ -13,8 +13,8 @@ paths:
 
 providers:
   story: "gemini"
-  image: "pollinations"
-  tts: "gtts"
+  image: "local_sd_turbo"
+  tts: "piper"
 
 gemini:
   model: "gemini-2.5-flash"
