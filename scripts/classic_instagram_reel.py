@@ -52,7 +52,10 @@ def inspect(root, probe=None):
     require(caption_file.stat().st_size <= 12_000, "Caption file is too large.")
     caption = caption_file.read_text(encoding="utf-8").strip()
     require(0 < len(caption) <= 2200, "Caption empty or exceeds 2,200 characters.")
-    require(len(re.findall(r"(?<!\w)#[\w]+", caption)) <= 5, "Caption contains more than five hashtags.")
+    hashtag = re.compile(r"(?<!\w)#\w+")
+    require(1 <= len(hashtag.findall(caption)) <= 5, "Caption must contain one to five hashtags.")
+    require(any(char.isalpha() for char in hashtag.sub("", caption)),
+            "Caption must include a description separate from its hashtags.")
     probe(video)
     return video, caption
 
