@@ -173,7 +173,7 @@ def publish(api, video, caption, run_id, account_id, expected_handle):
         "externalId": reference,
         "content": caption,
         "mediaItems": [{"url": presign["publicUrl"], "type": "video"}],
-        "platforms": [{"platform": "instagram", "accountId": account_id}],
+        "platforms": [{"platform": "instagram", "accountId": account_id, "platformSpecificData": {"isAiGenerated": True}}],
         "publishNow": True,
     }, {"Idempotency-Key": str(uuid.uuid5(uuid.NAMESPACE_URL, reference))})
     platforms = (result.get("post") or {}).get("platforms")
