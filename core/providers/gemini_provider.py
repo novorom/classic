@@ -96,7 +96,7 @@ class GeminiStoryProvider(StoryProvider):
     def _coerce_story(self, payload: dict[str, Any], topic: str) -> Story:
         payload.setdefault("topic", topic)
         payload.setdefault("title", topic)
-        payload.setdefault("hook", "Este clásico ruso esconde un secreto que pocos conocen.")
+        payload["hook"] = " ".join(str(payload.get("hook") or "").split()) or self._generate_alternative_hook(topic)
         work, author = self._split_topic(topic)
         payload["book_title"] = str(payload.get("book_title") or "").strip() or work
         payload["author"] = str(payload.get("author") or "").strip() or author
@@ -172,16 +172,9 @@ class GeminiStoryProvider(StoryProvider):
         return templates[digest[0] % len(templates)]
 
     def _generate_alternative_hook(self, topic: str) -> str:
-        """Generate a completely different hook that won't conflict with scene text"""
-        templates = [
-            f"Este clásico ruso te dejará sin palabras.",
-            f"Lo que nadie te contó sobre {topic}.",
-            f"El secreto oculto en {topic}.",
-            f"¿Por qué {topic} cambió la literatura?",
-            f"La verdad detrás de {topic}.",
-        ]
-        digest = hashlib.sha256(topic.encode("utf-8")).digest()
-        return templates[digest[0] % len(templates)]
+        """Safe fallback: identify the work rather than invent a hook."""
+        work, _ = self._split_topic(topic)
+        return f"Una lectura de «{work}»."
 
     def _social_defaults(self, social: dict[str, Any], title: str) -> dict[str, Any]:
         # Enhanced YouTube description with structure and CTA
@@ -299,7 +292,11 @@ Este video es para fines educativos. Todos los derechos reservados a sus respect
             topic=topic,
             book_title=work,
             author=author,
-            hook="Este clásico ruso esconde un secreto que pocos conocen.",
+            hook=(
+                "Raskólnikov mata para probar su teoría. La culpa lo desarma."
+                if work.casefold() == "crimen y castigo"
+                else self._generate_alternative_hook(topic)
+            ),
             scenes=[
                 StoryScene(index=i, text=text, image_prompt=f"{prompt}, vertical 9:16, no text")
                 for i, (text, prompt) in enumerate(scenes[: self.config.story.scene_count], start=1)
