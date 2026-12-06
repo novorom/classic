@@ -47,13 +47,27 @@ def test_platforms_use_work_author_and_relevant_distinct_tags(tmp_path):
     assert "#BookTokEnEspanol" in tiktok
 
 
-def test_youtube_and_shared_legacy_hashtags_stay_byte_identical(tmp_path):
+def test_youtube_uses_credits_then_episode_angle_and_ignores_old_tag_cloud(tmp_path):
     files = _write(tmp_path, _story())
-    assert files["youtube"].read_bytes() == (
-        "Corazón de perro #shorts\n\nDescripción original.\n\n"
-        "#tolstoi #dostoyevski #bulgakov #fyp\n"
-    ).encode()
+    y = files["youtube"].read_text(encoding="utf-8")
+    # Match the existing uploader workflow's head -1 / tail -n +2 split.
+    title, description = y.split("\n", 1)
+    assert title == "Corazón de perro, de Mijaíl Bulgákov | El hombre nuevo"
+    assert description.strip().startswith("Corazón de perro, de Mijaíl Bulgákov: literatura rusa en español")
+    assert description.endswith("#CorazonDePerro #Bulgakov #LiteraturaRusa\n")
+    assert not any(tag in y for tag in ("#tolstoi", "#dostoyevski", "#fyp", "#shorts"))
+    assert "Descripción original" not in y
     assert files["hashtags"].read_bytes() == b"#tolstoi #dostoyevski #bulgakov #fyp\n"
+
+
+def test_youtube_strips_invalid_characters_and_respects_title_limit(tmp_path):
+    work = "Novela en español " * 12 + " <sin símbolos>"
+    y = _write(tmp_path, _story(book_title=work))["youtube"].read_text(encoding="utf-8")
+    title, description = y.split("\n", 1)
+    assert len(title) <= 100
+    assert title.endswith(", de Mijaíl Bulgákov")
+    assert "<" not in y and ">" not in y
+    assert len(description) < 5000
 
 
 def test_legacy_story_uses_topic_credits_without_generic_plot_claim(tmp_path):
