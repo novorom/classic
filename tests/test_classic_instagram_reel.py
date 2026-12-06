@@ -139,6 +139,27 @@ class ReelTests(unittest.TestCase):
                     reel.main()
             api.assert_not_called()
 
+    def test_seo_caption_required_before_preview_or_network(self):
+        for caption, error in (
+            ("Corazón de perro, de Mijaíl Bulgákov", "one to five hashtags"),
+            ("Corazón de perro #Uno #Dos #Tres #Cuatro #Cinco #Seis", "one to five hashtags"),
+            ("#Bulgakov #LiteraturaRusa", "include a description"),
+            ("... 🎬 #Bulgakov", "include a description"),
+        ):
+            with self.subTest(caption=caption), patch.object(reel, "ffprobe") as probe, patch.object(reel, "Zernio") as api:
+                (self.root / "instagram.txt").write_text(caption, encoding="utf-8")
+                with patch("sys.argv", ["reel", "--run-id", "123", "--artifact", str(self.root), "--publish"]):
+                    with self.assertRaisesRegex(ValueError, error):
+                        reel.main()
+                probe.assert_not_called()
+                api.assert_not_called()
+
+    def test_caption_with_five_unicode_hashtags_preserves_descriptive_text(self):
+        caption = "Corazón de perro, de Mijaíl Bulgákov.\n\n#Bulgákov #LiteraturaRusa #MicroReseña #Cuentos #Clásicos"
+        (self.root / "instagram.txt").write_text(caption, encoding="utf-8")
+        with patch.object(reel, "ffprobe"):
+            self.assertEqual(reel.inspect(self.root), (self.video, caption))
+
     def test_live_cli_checks_trusted_event_before_creating_client(self):
         event = self.root / "event.json"
         event.write_text(json.dumps({"workflow_run": RUN | {"event": "workflow_dispatch"}}), encoding="utf-8")
