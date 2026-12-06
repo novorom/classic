@@ -15,10 +15,11 @@ Language: Spanish
 Scene count: {scene_count}
 
 Rules:
-- The first line is an IRRESISTIBLE hook that stops scrolling immediately.
-- Use curiosity, not clickbait. Example openers: "Este libro casi lo mandan a fusilar",
-  "Escribió esta novela para pagar sus deudas de juego", "Nadie entendió el final hasta ahora".
-- Address the viewer directly when it helps: "¿Sabías que...?".
+- The hook is the first spoken sentence: start in the action with a specific character, choice,
+  consequence or documented moment from this exact work. Use an active verb; aim for 6–12 Spanish words.
+  Do not start with the title, a greeting, "¿Sabías que…?", "La verdad detrás de…", or a vague promise.
+- Make the next scene develop the hook without repeating it. For poetry or essays, open with a specific,
+  verifiable image, idea or fact instead of inventing a fictional scene. Avoid sensational claims you cannot verify.
 - Every scene has 5-14 words.
 - Build intrigue every scene: plot, historical context, a bold idea or a real anecdote about the author.
 - LAST SCENE — an engaging QUESTION for the audience that invites comments.
