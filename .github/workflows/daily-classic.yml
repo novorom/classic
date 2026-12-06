@@ -79,6 +79,8 @@ jobs:
             output/subtitles.srt
             output/metadata.json
             output/youtube.txt
+            output/instagram.txt
+            output/tiktok.txt
           if-no-files-found: error
           retention-days: 7
 
