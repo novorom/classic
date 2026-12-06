@@ -90,7 +90,7 @@ class ReelTests(unittest.TestCase):
         self.assertEqual(api.calls[3][2]["size"], self.video.stat().st_size)
         self.assertEqual(api.calls[4][2].read_bytes(), self.video.read_bytes())
         payload, headers = api.calls[-1][2:]
-        self.assertEqual(payload["platforms"], [{"platform": "instagram", "accountId": ACCOUNT}])
+        self.assertEqual(payload["platforms"], [{"platform": "instagram", "accountId": ACCOUNT, "platformSpecificData": {"isAiGenerated": True}}])
         self.assertEqual(payload["content"], CAPTION)
         self.assertEqual(payload["mediaItems"], [{"url": MEDIA, "type": "video"}])
         self.assertTrue(payload["publishNow"])
