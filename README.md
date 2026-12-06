@@ -73,6 +73,6 @@ cambian los fines no comerciales del proyecto.
 
 La voz española de Piper se sintetiza localmente. Su modelo público
 [es_ES-davefx-medium](https://huggingface.co/rhasspy/piper-voices/tree/b145f2ac26522d6a2ccde0164b7b0e48b1e3199c/es/es_ES/davefx/medium)
-se obtiene al primer uso; `CLASSIC_PIPER_MODEL_DIR` permite usar una copia local.
+se mantiene como la voz principal. La apertura y el cierre usan la voz femenina de Sharvard; tres escenas centrales usan la voz masculina. Los dos modelos se descargan al primer uso. Si se configura `CLASSIC_PIPER_MODEL_DIR`, el directorio debe contener los archivos `.onnx` y `.onnx.json` de DaveFX y Sharvard.
 Para reprocesar un guion ya listo sin pasar por Gemini:
 `CLASSIC_STORY_FILE=scripts/fixtures/corazon-de-perro.json python main.py`.
