@@ -11,6 +11,11 @@ on:
         description: "Successful scheduled or opted-in Classic run ID for a dry run (never publishes)"
         required: true
         type: string
+      check_billing:
+        description: "Also verify the free allowance and account using the read-only credential (no upload)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -82,6 +87,17 @@ jobs:
           python scripts/classic_instagram_reel.py --run-id "$SOURCE_RUN_ID" \
             --artifact "$RUNNER_TEMP/classic-social"
 
+      - name: Verify the free allowance without sending anything
+        if: github.event_name == 'workflow_dispatch' && inputs.check_billing
+        env:
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          CLASSIC_ZERNIO_INSTAGRAM_ACCOUNT_ID: ${{ vars.CLASSIC_ZERNIO_INSTAGRAM_ACCOUNT_ID }}
+          CLASSIC_INSTAGRAM_EXPECTED_HANDLE: ${{ vars.CLASSIC_INSTAGRAM_EXPECTED_HANDLE }}
+          ZERNIO_BILLING_READ_KEY: ${{ secrets.ZERNIO_BILLING_READ_KEY }}
+        shell: bash
+        run: |
+          python scripts/classic_instagram_reel.py --run-id "$SOURCE_RUN_ID" --check-billing
+
       - name: Submit one verified Instagram Reel through Zernio
         if: github.event_name == 'workflow_run'
         env:
@@ -90,6 +106,7 @@ jobs:
           CLASSIC_ZERNIO_INSTAGRAM_ACCOUNT_ID: ${{ vars.CLASSIC_ZERNIO_INSTAGRAM_ACCOUNT_ID }}
           CLASSIC_INSTAGRAM_EXPECTED_HANDLE: ${{ vars.CLASSIC_INSTAGRAM_EXPECTED_HANDLE }}
           CLASSIC_ZERNIO_API_KEY: ${{ secrets.CLASSIC_ZERNIO_API_KEY }}
+          ZERNIO_BILLING_READ_KEY: ${{ secrets.ZERNIO_BILLING_READ_KEY }}
         shell: bash
         run: |
           python scripts/classic_instagram_reel.py --run-id "$SOURCE_RUN_ID" \
