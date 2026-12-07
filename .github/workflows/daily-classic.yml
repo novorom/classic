@@ -1,4 +1,5 @@
 name: Daily Russian Classics Reel
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_extra_social && inputs.privacy == 'public' && 'Classic extra episode (YouTube, TikTok, Instagram)' || 'Daily Russian Classics Reel' }}
 
 on:
   schedule:
@@ -6,6 +7,11 @@ on:
     - cron: '0 18 * * *'
   workflow_dispatch:
     inputs:
+      publish_extra_social:
+        description: 'Publish an extra episode to YouTube, TikTok and Instagram (public only; skips Telegram)'
+        required: false
+        type: boolean
+        default: false
       topic:
         description: 'Optional literary work/topic to generate (leave empty for random)'
         required: false
@@ -102,7 +108,7 @@ jobs:
             "$DESCRIPTION"
 
       - name: Send video to Telegram for manual posting
-        if: success()
+        if: ${{ success() && !(github.event_name == 'workflow_dispatch' && inputs.publish_extra_social) }}
         continue-on-error: true
         env:
           CLASSIC_TELEGRAM_BOT_TOKEN: ${{ secrets.CLASSIC_TELEGRAM_BOT_TOKEN }}

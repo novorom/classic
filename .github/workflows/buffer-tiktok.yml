@@ -22,7 +22,9 @@ jobs:
       ${{ github.repository == 'novorom/classic' &&
           (github.event_name == 'workflow_dispatch' ||
            (github.event.workflow_run.conclusion == 'success' &&
-            github.event.workflow_run.event == 'schedule' &&
+            (github.event.workflow_run.event == 'schedule' ||
+             (github.event.workflow_run.event == 'workflow_dispatch' &&
+              github.event.workflow_run.display_title == 'Classic extra episode (YouTube, TikTok, Instagram)')) &&
             github.event.workflow_run.run_attempt == 1 &&
             github.event.workflow_run.head_repository.full_name == github.repository)) }}
     runs-on: ubuntu-latest
@@ -41,10 +43,12 @@ jobs:
           set -euo pipefail
           [[ "$INPUT_RUN_ID" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INPUT_RUN_ID" |
-            jq -e --arg repo "$GITHUB_REPOSITORY" '
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg trigger "$GITHUB_EVENT_NAME" '
               .path == ".github/workflows/daily-classic.yml" and
               .head_repository.full_name == $repo and
-              .head_branch == "main" and .conclusion == "success"'
+              .head_branch == "main" and .conclusion == "success" and
+              ($trigger == "workflow_dispatch" or .event == "schedule" or (.event == "workflow_dispatch" and
+               .display_title == "Classic extra episode (YouTube, TikTok, Instagram)"))'
       - name: Download original episode and captions
         uses: actions/download-artifact@v4
         with:
