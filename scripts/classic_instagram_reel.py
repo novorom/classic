@@ -33,11 +33,14 @@ def validate_run(run, run_id):
         and run.get("head_branch") == "main"
         and (run.get("head_repository") or {}).get("full_name") == REPO
         and (run.get("repository") or {}).get("full_name") == REPO
-        and run.get("event") == "schedule"
+        and (run.get("event") == "schedule" or (
+            run.get("event") == "workflow_dispatch"
+            and run.get("display_title") == "Classic extra episode (YouTube, TikTok, Instagram)"
+        ))
         and run.get("status") == "completed"
         and run.get("conclusion") == "success"
         and run.get("run_attempt") == 1,
-        "Expected the first, successful scheduled Classic run from the original main branch.",
+        "Expected a first successful scheduled or explicitly opted-in Classic run from the original main branch.",
     )
 
 
