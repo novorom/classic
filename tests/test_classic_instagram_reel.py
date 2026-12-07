@@ -109,6 +109,22 @@ class ReelTests(unittest.TestCase):
         self.assertEqual(payload["externalId"], f"{reel.REPO}:instagram:123:{ACCOUNT}")
         self.assertRegex(headers["Idempotency-Key"], r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$")
 
+    def test_read_only_key_can_check_allowance_without_issuing_writes(self):
+        reader = MockAPI()
+        api = MockAPI(count=3)
+        reel.publish(api, self.video, CAPTION, "123", ACCOUNT, HANDLE, billing_api=reader)
+        self.assertEqual(len([v for v in reader.calls if v[0] == "GET"]), 2)
+        self.assertFalse(any(v[0] in ("POST", "PUT") for v in reader.calls))
+        self.assertFalse(any(v[1] == "/usage" for v in api.calls))
+
+    def test_mismatched_read_only_account_stops_before_upload(self):
+        reader = MockAPI(account={"_id": ACCOUNT, "platform": "instagram",
+                                  "isActive": True, "username": "different_account"})
+        api = MockAPI()
+        with self.assertRaises(ValueError):
+            reel.publish(api, self.video, CAPTION, "123", ACCOUNT, HANDLE, billing_api=reader)
+        self.assertFalse(any(v[0] in ("POST", "PUT") for v in api.calls))
+
     def test_deduplication_blocks_second_mutation(self):
         api = MockAPI(posts=[{"_id": "existing"}])
         self.assertIn("No retry", reel.publish(api, self.video, CAPTION, "123", ACCOUNT, HANDLE))
