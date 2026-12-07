@@ -139,20 +139,7 @@ def account_settings(account_id, expected_handle):
     return handle
 
 
-def verify_account(api, account_id, expected_handle, billing_api=None):
-    if billing_api is not None:
-        # Anchor the separate read-only credential to the same Instagram account
-        # before accepting an organization-wide billing snapshot.
-        verify_identity(billing_api, account_id, expected_handle)
-    usage = (billing_api if billing_api is not None else api).request("GET", "/usage")
-    count = (usage.get("usage") or {}).get("connectedAccounts")
-    require(usage.get("billingSystem") == "metronome" and usage.get("hasAccess") is True
-            and type(count) is int and 1 <= count <= 2,
-            "Could not verify the current two-account free allowance; no upload attempted.")
-    verify_identity(api, account_id, expected_handle)
-
-
-def verify_identity(api, account_id, expected_handle):
+def verify_account(api, account_id, expected_handle):
     handle = account_settings(account_id, expected_handle)
     accounts = api.request("GET", "/accounts?" + urllib.parse.urlencode({"search": account_id})).get("accounts")
     require(isinstance(accounts, list) and len(accounts) == 1, "Exact account was not uniquely verified.")
@@ -165,8 +152,8 @@ def verify_identity(api, account_id, expected_handle):
             "Instagram account ID, active status, or expected handle did not match.")
 
 
-def publish(api, video, caption, run_id, account_id, expected_handle, billing_api=None):
-    verify_account(api, account_id, expected_handle, billing_api)
+def publish(api, video, caption, run_id, account_id, expected_handle):
+    verify_account(api, account_id, expected_handle)
     reference = f"{REPO}:instagram:{run_id}:{account_id}"
     existing = api.request("GET", "/posts?" + urllib.parse.urlencode(
         {"externalId": reference, "limit": 1}
@@ -210,22 +197,8 @@ def main():
     parser.add_argument("--run-json", type=Path)
     parser.add_argument("--artifact", type=Path)
     parser.add_argument("--publish", action="store_true", help="Scheduled workflow only; default is offline validation.")
-    parser.add_argument("--check-billing", action="store_true", help="GET-only verification; never uploads or publishes.")
     args = parser.parse_args()
     require(bool(re.fullmatch(r"[0-9]+", args.run_id)), "Invalid run ID.")
-    if args.check_billing:
-        require(args.artifact is None and args.run_json is None and not args.publish
-                and os.getenv("GITHUB_REPOSITORY") == REPO
-                and os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
-                and os.getenv("GITHUB_REF") == "refs/heads/main",
-                "Billing verification is a read-only manual action from the trusted branch.")
-        billing_key = os.getenv("ZERNIO_BILLING_READ_KEY", "").strip()
-        require(bool(billing_key), "The separate read-only billing key is not configured.")
-        reader = Zernio(billing_key)
-        verify_account(reader, os.getenv("CLASSIC_ZERNIO_INSTAGRAM_ACCOUNT_ID", ""),
-                       os.getenv("CLASSIC_INSTAGRAM_EXPECTED_HANDLE", ""))
-        print("Read-only verification passed: exact Instagram account and current free allowance. Nothing uploaded.")
-        return
     if args.run_json is not None:
         require(args.artifact is None and not args.publish, "Run JSON mode is only for input validation.")
         validate_run(json.loads(args.run_json.read_text()), args.run_id)
@@ -247,11 +220,9 @@ def main():
     validate_run(event.get("workflow_run") or {}, args.run_id)
     key = os.getenv("CLASSIC_ZERNIO_API_KEY", "")
     require(bool(key.strip()), "Zernio API key is not configured.")
-    billing_key = os.getenv("ZERNIO_BILLING_READ_KEY", "").strip()
     print(publish(Zernio(key), video, caption, args.run_id,
                   os.getenv("CLASSIC_ZERNIO_INSTAGRAM_ACCOUNT_ID", ""),
-                  os.getenv("CLASSIC_INSTAGRAM_EXPECTED_HANDLE", ""),
-                  Zernio(billing_key) if billing_key else None))
+                  os.getenv("CLASSIC_INSTAGRAM_EXPECTED_HANDLE", "")))
 
 
 if __name__ == "__main__":
