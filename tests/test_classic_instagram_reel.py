@@ -75,6 +75,18 @@ class ReelTests(unittest.TestCase):
             with self.subTest(**overrides), self.assertRaises(ValueError):
                 reel.validate_run(RUN | overrides, "123")
 
+    def test_extra_run_requires_explicit_opt_in_title_and_first_attempt(self):
+        extra = RUN | {
+            "event": "workflow_dispatch",
+            "display_title": "Classic extra episode (YouTube, TikTok, Instagram)",
+        }
+        reel.validate_run(extra, "123")
+        for overrides in ({"run_attempt": 2}, {"head_branch": "experiment"},
+                          {"display_title": "Daily Russian Classics Reel"},
+                          {"event": "push"}, {"conclusion": "cancelled"}):
+            with self.subTest(**overrides), self.assertRaises(ValueError):
+                reel.validate_run(extra | overrides, "123")
+
     def test_manual_dry_run_reads_original_files_never_creates_client(self):
         with patch.object(reel, "ffprobe") as probe, patch.object(reel, "Zernio") as api:
             with patch("sys.argv", ["reel", "--run-id", "123", "--artifact", str(self.root)]):
