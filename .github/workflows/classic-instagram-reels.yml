@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: "Successful scheduled Classic run ID for a dry run (never publishes)"
+        description: "Successful scheduled or opted-in Classic run ID for a dry run (never publishes)"
         required: true
         type: string
 
@@ -28,7 +28,9 @@ jobs:
         vars.CLASSIC_INSTAGRAM_PUBLISH_ENABLED == 'true' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
         github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.event == 'schedule' &&
+        (github.event.workflow_run.event == 'schedule' ||
+         (github.event.workflow_run.event == 'workflow_dispatch' &&
+          github.event.workflow_run.display_title == 'Classic extra episode (YouTube, TikTok, Instagram)')) &&
         github.event.workflow_run.run_attempt == 1 &&
         github.event.workflow_run.conclusion == 'success') ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
