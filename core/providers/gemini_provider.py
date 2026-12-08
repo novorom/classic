@@ -72,7 +72,15 @@ class GeminiStoryProvider(StoryProvider):
                         attempt,
                         exc,
                     )
-                    time.sleep(1.5 * attempt)
+                    if attempt < self.config.gemini.max_retries:
+                        # 503 is serving capacity, not a bad key or exhausted quota.
+                        # Give the same model a bounded chance to recover before falling back.
+                        code = getattr(exc, "code", None)
+                        status = getattr(exc, "status", None)
+                        if code == 503 or status == "UNAVAILABLE":
+                            time.sleep(min(20.0, 5.0 * 2 ** (attempt - 1)) + random.uniform(0, 1))
+                        else:
+                            time.sleep(1.5 * attempt)
 
         self.logger.error("Gemini failed after retries: %s", last_error)
         return self._fallback_story(topic)
@@ -232,6 +240,8 @@ Este video es para fines educativos. Todos los derechos reservados a sus respect
         work, author = self._split_topic(topic)
         if work.casefold() == "eugenio oneguin" and author.casefold() == "aleksandr pushkin":
             return self._onegin_fallback(topic, work, author)
+        if work.casefold() == "brezo" and author.casefold() == "gueorgui ivánov":
+            return self._brezo_fallback(topic, work, author)
         if work.casefold() != "crimen y castigo" or author.casefold() != "fiódor dostoyevski":
             raise ValueError("No complete generated story or matching curated fallback for the selected work")
         scenes = [
@@ -334,5 +344,38 @@ Este video es para fines educativos. Todos los derechos reservados a sus respect
                 instagram_caption="Eugenio Oneguin, de Aleksandr Pushkin: una carta, un duelo y un amor a destiempo.",
                 tiktok_caption="Tatiana escribió primero. Oneguin entendió demasiado tarde. Eugenio Oneguin, de Aleksandr Pushkin.",
                 hashtags=["#EugenioOneguin", "#Pushkin", "#LiteraturaRusa"],
+            ),
+        )
+
+    def _brezo_fallback(self, topic: str, work: str, author: str) -> Story:
+        # Original commentary, not a translation of the verse. Source: G. Ivanov,
+        # Veresk. Vtoraya kniga stikhov, Altsiona (1916), "Актёрка", pp. 93–94.
+        plan = [
+            ("En 1916 Ivanov publicó Brezo, un libro de poemas.", "antique Russian poetry volume by a dark theatre window"),
+            ("En uno de ellos, una actriz se despide sobre un escenario al aire libre.", "actress on an open air stage against a dusky sky"),
+            ("El viento de primavera enfría la escena mientras ella se suelta la trenza.", "actress undoing her braid as a spring breeze lifts the curtain"),
+            ("Finge morir. El público aplaude sin demasiado entusiasmo.", "distant seated audience offering subdued applause, actress out of frame"),
+            ("Cae el telón. En la oscuridad, la actriz se levanta.", "fallen theatre curtain, actress rising in dim backstage light"),
+            ("El ruido de una copa volcada devuelve la escena a la vida cotidiana.", "a tipped glass catching faint light on the stage floor"),
+            ("Sube una escalera que cruje. En casa, su madre la espera con té.", "wooden stairs leading to a room with a teapot and a waiting mother"),
+            ("Ese contraste desarma el drama: en el teatro muere, pero después toca cenar.", "ordinary supper table with a warm lamp, theatre cloak on a chair"),
+        ]
+        if self.config.story.scene_count != len(plan):
+            raise ValueError("Curated Brezo story requires exactly eight scenes")
+        return Story(
+            title="Brezo: una muerte teatral y una taza de té",
+            topic=topic, book_title=work, author=author,
+            hook="¿Qué hace una actriz después de morir en escena? Vuelve a casa a cenar.",
+            scenes=[
+                StoryScene(index=i, text=text, image_prompt=f"{image}, Russia 1910s, vertical 9:16, no text")
+                for i, (text, image) in enumerate(plan, start=1)
+            ],
+            ending_question="¿Qué detalle del poema te parece más irónico?",
+            social=SocialMetadata(
+                youtube_title="Brezo de Gueorgui Ivánov: la muerte en escena",
+                youtube_description="Brezo (1916), de Gueorgui Ivánov: una lectura de «La actriz», el poema en que el drama del escenario termina en una escena doméstica.",
+                instagram_caption="En Brezo, de Gueorgui Ivánov, una actriz muere en escena. Después, su madre la espera con té.",
+                tiktok_caption="Muere en escena y vuelve a casa a cenar. Así cambia el tono en Brezo, de Gueorgui Ivánov.",
+                hashtags=["#GueorguiIvanov", "#PoesiaRusa", "#LiteraturaRusa"],
             ),
         )
