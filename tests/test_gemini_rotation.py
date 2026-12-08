@@ -35,9 +35,17 @@ def test_gemini_key_rotation(monkeypatch):
             attempts.append(self.client.api_key)
             if self.client.api_key == "one":
                 raise RuntimeError("quota")
-            return _FakeResponse(
-                '{"title":"x","topic":"Guerra y paz","hook":"h","scenes":[{"index":1,"text":"a","image_prompt":"b"},{"index":2,"text":"a","image_prompt":"b"},{"index":3,"text":"a","image_prompt":"b"},{"index":4,"text":"a","image_prompt":"b"}],"ending_question":"q?","social":{"youtube_title":"yt","youtube_description":"yd","instagram_caption":"ig","tiktok_caption":"tt","hashtags":["#t"]}}'
-            )
+            from json import dumps
+            count = config.story.scene_count
+            if len(attempts) == config.gemini.max_retries + 1:
+                count -= 2  # Reproduce production: a plausible but incomplete response.
+            return _FakeResponse(dumps({
+                "title": "Guerra y paz", "topic": "Guerra y paz", "hook": "Una familia",
+                "scenes": [{"index": n, "text": f"Escena {n}", "image_prompt": "Book illustration"}
+                           for n in range(1, count + 1)],
+                "ending_question": "¿Qué opinas?",
+            }))
+
 
     class FakeClient:
         def __init__(self, api_key):
@@ -49,4 +57,5 @@ def test_gemini_key_rotation(monkeypatch):
     story = provider.generate_story("Guerra y paz")
 
     assert story.topic == "Guerra y paz"
-    assert attempts == ["one", "one", "one", "two"]
+    assert attempts == ["one"] * config.gemini.max_retries + ["two", "two"]
+    assert len(story.scenes) == config.story.scene_count
