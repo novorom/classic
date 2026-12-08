@@ -7,8 +7,6 @@ import random
 import time
 from typing import Any
 
-from pydantic import ValidationError
-
 from core.config import ProjectConfig
 from core.models.story import SocialMetadata, Story, StoryScene
 from core.prompts.story import STORY_SYSTEM_PROMPT, STORY_USER_PROMPT
@@ -54,7 +52,10 @@ class GeminiStoryProvider(StoryProvider):
                 try:
                     response = client.models.generate_content(
                         model=self.config.gemini.model,
-                        contents=prompt,
+                        contents=prompt if attempt == 1 else (
+                            prompt + f"\nLa respuesta debe tener exactamente {self.config.story.scene_count} "
+                            "objetos en scenes. El gancho y la pregunta final van aparte."
+                        ),
                         config=self.types.GenerateContentConfig(
                             system_instruction=STORY_SYSTEM_PROMPT,
                             temperature=self.config.gemini.temperature,
@@ -119,14 +120,10 @@ class GeminiStoryProvider(StoryProvider):
             )
         payload["scenes"] = [scene for scene in fixed_scenes if scene["text"]]
 
-        try:
-            story = Story.model_validate(payload)
-        except ValidationError as exc:
-            self.logger.warning("Gemini story validation failed: %s", exc)
-            return self._fallback_story(topic)
-
-        if len(story.scenes) < 4:
-            return self._fallback_story(topic)
+        story = Story.model_validate(payload)
+        expected = list(range(1, self.config.story.scene_count + 1))
+        if [scene.index for scene in story.scenes] != expected:
+            raise ValueError(f"Expected {len(expected)} complete story scenes, got {len(story.scenes)}")
 
         # Ensure hook is different from first scene text
         if story.scenes:
@@ -232,6 +229,11 @@ Este video es para fines educativos. Todos los derechos reservados a sus respect
         }
 
     def _fallback_story(self, topic: str) -> Story:
+        work, author = self._split_topic(topic)
+        if work.casefold() == "eugenio oneguin" and author.casefold() == "aleksandr pushkin":
+            return self._onegin_fallback(topic, work, author)
+        if work.casefold() != "crimen y castigo" or author.casefold() != "fiódor dostoyevski":
+            raise ValueError("No complete generated story or matching curated fallback for the selected work")
         scenes = [
             ("Petersburgo, calles frías y una idea prohibida.", "cold streets of 19th century Saint Petersburg at dusk, lonely student"),
             ("Un estudiante cree que hay hombres extraordinarios.", "pensive young man in a shabby room, candlelight, oil painting mood"),
@@ -303,4 +305,34 @@ Este video es para fines educativos. Todos los derechos reservados a sus respect
             ],
             ending_question="¿Crees que el fin justifica los medios?",
             social=social,
+        )
+
+    def _onegin_fallback(self, topic: str, work: str, author: str) -> Story:
+        plan = [
+            ("Harto de la vida social, Oneguin hereda una finca y se instala en el campo.", "young Russian nobleman arriving at a country estate"),
+            ("Allí entabla amistad con Lenski, un poeta enamorado de Olga Lárina.", "two young noblemen conversing in a provincial garden"),
+            ("Tatiana, hermana de Olga, se enamora de Oneguin y le confiesa lo que siente en una carta.", "young woman writing a letter by candlelight"),
+            ("Oneguin la rechaza. Dice que no está hecho para el matrimonio.", "young man and young woman speaking in a shaded orchard"),
+            ("En la fiesta de Tatiana, Oneguin se dedica a bailar con Olga para irritar a Lenski.", "provincial ballroom dance, jealous young poet in the background"),
+            ("Lenski lo reta a un duelo. Oneguin acepta y su amigo muere.", "snowy clearing at dawn and two distant figures, somber atmosphere"),
+            ("Años después, Oneguin se reencuentra con Tatiana en San Petersburgo. Ella ya está casada.", "elegant Saint Petersburg ballroom, adults meeting unexpectedly"),
+            ("Ahora es él quien le declara su amor. Tatiana admite que aún lo ama, pero decide seguir fiel a su marido.", "a dignified woman walking away from a distraught nobleman"),
+        ]
+        count = self.config.story.scene_count
+        if not 1 <= count <= len(plan):
+            raise ValueError("Curated Onegin story does not cover the configured scene count")
+        return Story(
+            title="Eugenio Oneguin: la carta que llegó demasiado pronto",
+            topic=topic, book_title=work, author=author,
+            hook="Primero la rechazó. Cuando quiso recuperarla, ya era demasiado tarde.",
+            scenes=[StoryScene(index=i, text=text, image_prompt=f"{image}, 1820s Russia, vertical 9:16, no text")
+                    for i, (text, image) in enumerate(plan[:count], start=1)],
+            ending_question="¿Qué habría cambiado si Oneguin hubiese respondido de otra manera?",
+            social=SocialMetadata(
+                youtube_title="Eugenio Oneguin: la carta que llegó demasiado pronto",
+                youtube_description="Eugenio Oneguin, la novela en verso de Aleksandr Pushkin: la carta de Tatiana y un reencuentro que llega tarde.",
+                instagram_caption="Eugenio Oneguin, de Aleksandr Pushkin: una carta, un duelo y un amor a destiempo.",
+                tiktok_caption="Tatiana escribió primero. Oneguin entendió demasiado tarde. Eugenio Oneguin, de Aleksandr Pushkin.",
+                hashtags=["#EugenioOneguin", "#Pushkin", "#LiteraturaRusa"],
+            ),
         )
