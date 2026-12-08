@@ -21,6 +21,10 @@ class ClassicColdOpenTests(unittest.TestCase):
             "hook": hook,
             "scenes": [
                 {"text": "El estudiante esconde el arma.", "image_prompt": "dark room"},
+                {"text": "La ciudad sigue con su vida.", "image_prompt": "city"},
+                {"text": "Una visita vuelve más urgente la decisión.", "image_prompt": "door"},
+                {"text": "El estudiante escucha antes de responder.", "image_prompt": "window"},
+                {"text": "Las consecuencias lo obligan a mirar atrás.", "image_prompt": "road"},
                 {"text": "La culpa empieza a perseguirlo.", "image_prompt": "street"},
                 {"text": "Sonia lo anima a confesar.", "image_prompt": "candle"},
                 {"text": "La condena lo lleva a Siberia.", "image_prompt": "snow"},
