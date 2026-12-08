@@ -63,6 +63,39 @@ class ReelTests(unittest.TestCase):
         self.video.write_bytes(b"fixture original MP4 bytes")
         (self.root / "instagram.txt").write_text(CAPTION + "\n", encoding="utf-8")
 
+    def test_waits_for_delayed_permalink_using_only_reads(self):
+        post_id = "1" * 24
+        pending = {"platform": "instagram", "accountId": ACCOUNT, "status": "publishing"}
+        released = pending | {"status": "published", "platformPostUrl": "https://www.instagram.com/reel/Ab12_/"}
+        started = {"post": {"_id": post_id, "status": "publishing", "platforms": [pending]}}
+        live = {"post": {"_id": post_id, "status": "published", "platforms": [released]}}
+        calls = []
+        def read(path):
+            calls.append(path)
+            return live if len(calls) == 2 else started
+        with patch.object(reel.time, "sleep"):
+            self.assertEqual(reel.confirm_reel(read, started, ACCOUNT), released["platformPostUrl"])
+        self.assertEqual(calls, ["/posts/" + post_id] * 2)
+
+    def test_bounded_wait_and_wrong_post_id(self):
+        post_id = "1" * 24
+        pending = {"post": {"_id": post_id, "status": "publishing",
+                            "platforms": [{"platform": "instagram", "accountId": ACCOUNT, "status": "publishing"}]}}
+        with patch.object(reel.time, "sleep") as sleep:
+            with self.assertRaisesRegex(ValueError, "still unconfirmed"):
+                reel.confirm_reel(lambda _: pending, pending, ACCOUNT)
+            self.assertEqual(sleep.call_count, 5)
+            with self.assertRaisesRegex(ValueError, "post ID did not match"):
+                reel.confirm_reel(lambda _: {"post": pending["post"] | {"_id": "2" * 24}}, pending, ACCOUNT)
+
+    def test_terminal_failure_does_not_poll(self):
+        response = {"post": {"_id": "1" * 24, "status": "failed",
+                             "platforms": [{"platform": "instagram", "accountId": ACCOUNT, "status": "failed"}]}}
+        def never_read(_):
+            self.fail("A terminal failure must not poll")
+        with self.assertRaisesRegex(ValueError, "publication failed"):
+            reel.confirm_reel(never_read, response, ACCOUNT)
+
     def test_validate_only_exact_successful_first_scheduled_run(self):
         reel.validate_run(RUN, "123")
         for overrides in (

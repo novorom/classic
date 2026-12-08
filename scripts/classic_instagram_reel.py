@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import time
 import subprocess
 import sys
 import urllib.error
@@ -18,7 +19,6 @@ REPO = "novorom/classic"
 SOURCE = ".github/workflows/daily-classic.yml"
 MAX_VIDEO_BYTES = 300_000_000
 API = "https://zernio.com/api/v1"
-REEL = re.compile(r"https://(?:www\.)?instagram\.com/(?:reel|p)/[\w-]+/?\Z")
 
 
 def require(ok, message):
@@ -152,6 +152,43 @@ def verify_account(api, account_id, expected_handle):
             "Instagram account ID, active status, or expected handle did not match.")
 
 
+REEL_URL = re.compile(r"https://(?:www\.)?instagram\.com/(?:reel|p)/[A-Za-z0-9_-]+/?\Z")
+
+
+def confirm_reel(read_post, response, account_id):
+    """Check only the post already created; never repeat upload or creation."""
+    post = response.get("post") or {}
+    post_id = post.get("_id", "")
+    for delay in (0, 10, 15, 20, 25, 30):
+        if delay:
+            require(isinstance(post_id, str) and re.fullmatch(r"[a-fA-F0-9]{24}", post_id),
+                    "Zernio did not return a valid post ID; do not retry.")
+            time.sleep(delay)
+            post = read_post("/posts/" + post_id).get("post") or {}
+            require(post.get("_id") == post_id, "Zernio confirmation post ID did not match; do not retry.")
+        platforms = post.get("platforms")
+        if platforms is not None:
+            require(isinstance(platforms, list) and len(platforms) == 1
+                    and isinstance(platforms[0], dict),
+                    "Unexpected platform confirmation; do not retry.")
+            target = platforms[0]
+            account = target.get("accountId")
+            if isinstance(account, dict):
+                account = account.get("_id")
+            require(target.get("platform") == "instagram" and account == account_id,
+                    "Confirmation did not match the requested account; do not retry.")
+            status = target.get("status")
+            require(status not in ("failed", "cancelled") and post.get("status") not in
+                    ("failed", "cancelled", "partial"), "Zernio reports publication failed; do not retry.")
+            url = target.get("platformPostUrl")
+            if status == "published" and isinstance(url, str) and REEL_URL.fullmatch(url):
+                return url
+        else:
+            require(post.get("status") not in ("failed", "cancelled", "partial"),
+                    "Zernio reports publication failed; do not retry.")
+    raise ValueError("Instagram publication still unconfirmed; check the same post in Zernio. Do not repost.")
+
+
 def publish(api, video, caption, run_id, account_id, expected_handle):
     verify_account(api, account_id, expected_handle)
     reference = f"{REPO}:instagram:{run_id}:{account_id}"
@@ -177,18 +214,7 @@ def publish(api, video, caption, run_id, account_id, expected_handle):
         "platforms": [{"platform": "instagram", "accountId": account_id, "platformSpecificData": {"isAiGenerated": True}}],
         "publishNow": True,
     }, {"Idempotency-Key": str(uuid.uuid5(uuid.NAMESPACE_URL, reference))})
-    platforms = (result.get("post") or {}).get("platforms")
-    require(isinstance(platforms, list) and len(platforms) == 1
-            and platforms[0].get("platform") == "instagram"
-            and platforms[0].get("status") == "published"
-            and isinstance(platforms[0].get("platformPostUrl"), str)
-            and bool(REEL.fullmatch(platforms[0]["platformPostUrl"])),
-            "Instagram publication was not confirmed. Inspect this run in Zernio; do not repost.")
-    returned = platforms[0].get("accountId")
-    if isinstance(returned, dict):
-        returned = returned.get("_id")
-    require(returned == account_id, "Confirmation did not match the requested account; do not retry.")
-    return "Published Reel: " + platforms[0]["platformPostUrl"]
+    return "Published Reel: " + confirm_reel(lambda path: api.request("GET", path), result, account_id)
 
 
 def main():
