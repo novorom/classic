@@ -50,10 +50,17 @@ def test_pipeline_adds_final_question_clip(tmp_path):
     pipeline.video_engine.audio_duration = lambda path: 2.5  # type: ignore[method-assign]
     pipeline.image_engine.generate_final_book_image = lambda story: tmp_path / "final_book.jpg"  # type: ignore[method-assign]
     pipeline.sound_engine.prepare_scene_layers = lambda *args, **kwargs: (Path("ambient.wav"), Path("accent.wav"), Path("whisper.wav"))  # type: ignore[method-assign]
-    pipeline.subtitle_engine.burn = lambda image_path, text, index: tmp_path / f"subtitle_{index:02}.jpg"  # type: ignore[method-assign]
+    grade_flags = []
+
+    def burn(image_path, text, index, *, grade_background=True):
+        grade_flags.append(grade_background)
+        return tmp_path / f"subtitle_{index:02}.jpg"
+
+    pipeline.subtitle_engine.burn = burn  # type: ignore[method-assign]
 
     assets, durations = pipeline._build_scene_assets(story, image_paths, audio_paths)
 
+    assert grade_flags == [True, True, True, False]
     assert len(assets) == 4
     assert len(durations) == 4
     assert assets[-1].text == story.ending_question

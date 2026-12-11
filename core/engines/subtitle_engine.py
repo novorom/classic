@@ -4,11 +4,28 @@ import hashlib
 import logging
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 from core.config import ProjectConfig
 from core.utils.image import cover_resize
 from core.utils.text import srt_timestamp, wrap_subtitle
+
+
+# A restrained SDR finish for illustration backgrounds, not subtitle glyphs.
+# The toe protects shadow detail; the high end retains paper and sky tones.
+_TONE_ANCHORS = ((0, 0), (12, 12), (48, 45), (112, 109), (186, 187), (235, 235), (255, 255))
+_TONE_LUT = [
+    round(y0 + (y1 - y0) * (level - x0) / (x1 - x0))
+    for (x0, y0), (x1, y1) in zip(_TONE_ANCHORS, _TONE_ANCHORS[1:])
+    for level in range(x0, x1)
+] + [255]
+_GRADE_VERSION = "lit-grade-v1"
+
+
+def _grade_illustration(image: Image.Image) -> Image.Image:
+    toned = image.convert("RGB").point(_TONE_LUT * 3)
+    colored = ImageEnhance.Color(toned).enhance(1.08)
+    return colored.filter(ImageFilter.UnsharpMask(radius=1, percent=18, threshold=4))
 
 
 class SubtitleEngine:
@@ -18,21 +35,26 @@ class SubtitleEngine:
         self.subtitle_dir = config.paths.cache / "subtitles"
         self.subtitle_dir.mkdir(parents=True, exist_ok=True)
 
-    def burn(self, image_path: Path, text: str, index: int) -> Path:
+    def burn(self, image_path: Path, text: str, index: int, *, grade_background: bool = True) -> Path:
         # Key the cache on both the text and the source image so different
         # background images (e.g. per-topic final book slide) never collide.
         text_hash = hashlib.md5(text.encode("utf-8")).hexdigest()[:8]
         image_hash = hashlib.sha256(image_path.read_bytes()).hexdigest()[:12]
         style_hash = hashlib.sha256(self.config.subtitles.model_dump_json().encode()).hexdigest()[:8]
-        output = self.subtitle_dir / f"scene_{index:02}_{text_hash}_{image_hash}_{style_hash}_v2.jpg"
+        grade_version = _GRADE_VERSION if grade_background else "keep-credits-v1"
+        output = self.subtitle_dir / f"scene_{index:02}_{text_hash}_{image_hash}_{style_hash}_{grade_version}.jpg"
         
         # Return cached version if exists
         if output.exists():
             return output
             
-        image = Image.open(image_path).convert("RGBA")
+        with Image.open(image_path) as source:
+            image = source.convert("RGB")
         if image.size != self.config.video.size:
-            image = cover_resize(image.convert("RGB"), self.config.video.size).convert("RGBA")
+            image = cover_resize(image, self.config.video.size)
+        if grade_background:
+            image = _grade_illustration(image)
+        image = image.convert("RGBA")
         width, height = image.size
         font = self._font()
         lines = wrap_subtitle(text, self.config.subtitles.max_chars_per_line)
