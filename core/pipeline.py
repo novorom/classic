@@ -160,7 +160,10 @@ class ClassicsPipeline:
         stinger_path = self.sound_engine.prepare_final_stinger(
             final_index, story.ending_question, final_duration, salt=story.topic
         )
-        subtitle_image = self.subtitle_engine.burn(final_image, story.ending_question, final_index)
+        # Book credits are already embossed on this finished artwork.
+        subtitle_image = self.subtitle_engine.burn(
+            final_image, story.ending_question, final_index, grade_background=False
+        )
         assets.append(
             SceneAssets(
                 index=final_index,
