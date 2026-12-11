@@ -35,13 +35,14 @@ class SubtitleEngine:
         self.subtitle_dir = config.paths.cache / "subtitles"
         self.subtitle_dir.mkdir(parents=True, exist_ok=True)
 
-    def burn(self, image_path: Path, text: str, index: int) -> Path:
+    def burn(self, image_path: Path, text: str, index: int, *, grade_background: bool = True) -> Path:
         # Key the cache on both the text and the source image so different
         # background images (e.g. per-topic final book slide) never collide.
         text_hash = hashlib.md5(text.encode("utf-8")).hexdigest()[:8]
         image_hash = hashlib.sha256(image_path.read_bytes()).hexdigest()[:12]
         style_hash = hashlib.sha256(self.config.subtitles.model_dump_json().encode()).hexdigest()[:8]
-        output = self.subtitle_dir / f"scene_{index:02}_{text_hash}_{image_hash}_{style_hash}_{_GRADE_VERSION}.jpg"
+        grade_version = _GRADE_VERSION if grade_background else "keep-credits-v1"
+        output = self.subtitle_dir / f"scene_{index:02}_{text_hash}_{image_hash}_{style_hash}_{grade_version}.jpg"
         
         # Return cached version if exists
         if output.exists():
@@ -51,7 +52,9 @@ class SubtitleEngine:
             image = source.convert("RGB")
         if image.size != self.config.video.size:
             image = cover_resize(image, self.config.video.size)
-        image = _grade_illustration(image).convert("RGBA")
+        if grade_background:
+            image = _grade_illustration(image)
+        image = image.convert("RGBA")
         width, height = image.size
         font = self._font()
         lines = wrap_subtitle(text, self.config.subtitles.max_chars_per_line)
