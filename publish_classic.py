@@ -10,11 +10,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
+from youtube_release_proof import PublicationUnconfirmed, verify_publication
+
 REPO = "novorom/classic"
 WORKFLOW = ".github/workflows/daily-classic.yml"
 CHAT = -1005680487660
 CHAT_NAME = "klassika_roman"
 BOT = "novokan_bot"
+YOUTUBE_CHANNEL = "https://www.youtube.com/@Cl%C3%A1sicos_en_Corto"
 MAX_BYTES = 49_000_000
 
 
@@ -120,7 +123,8 @@ def send(token, contents, caption):
     return "https://t.me/" + CHAT_NAME + "/" + str(result["message_id"])
 
 
-def deliver(run, token, gh, video, title=""):
+def deliver(run, token, gh, video, youtube_id, title=""):
+    require(re.fullmatch(r"[A-Za-z0-9_-]{11}", youtube_id or ""), "YouTube publication is not confirmed")
     require(re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token), "protected token unavailable")
     require(video.is_file() and not video.is_symlink() and 16 < video.stat().st_size <= MAX_BYTES,
             "missing or oversized MP4; no send")
@@ -130,20 +134,31 @@ def deliver(run, token, gh, video, title=""):
     digest = hashlib.sha256(contents).hexdigest()
     if not claim(gh, "run-" + str(run["id"]), run["head_sha"]):
         return "Run already claimed; no send"
+    if not claim(gh, "youtube-" + youtube_id, run["head_sha"]):
+        return "YouTube video already claimed; no send"
     if not claim(gh, "video-" + digest, run["head_sha"]):
         return "Video already claimed; no send"
     title = " ".join(title.split())[:180]
     caption = "📚 Clásica en corto" + ("\n\n" + title if title else "")
-    return send(token, contents, caption)
+    link = send(token, contents, caption)
+    message_id = link.rsplit("/", 1)[-1]
+    require(claim(gh, f"confirmed/{run['id']}/{message_id}", run["head_sha"]),
+            "Telegram confirmed post but audit receipt could not be saved; do not retry")
+    return link
 
 
 def main():
     try:
         require(os.environ["GITHUB_REPOSITORY"].lower() == REPO, "wrong repository")
+        require(os.environ.get("CLASSIC_TELEGRAM_ENABLED") == "true"
+                and os.environ.get("CLASSIC_TELEGRAM_LEGACY_ISOLATED") == "true"
+                and os.environ.get("GITHUB_EVENT_NAME") == "workflow_run"
+                and os.environ.get("GITHUB_RUN_ATTEMPT") == "1", "live gate is closed")
         event = json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         run = source(event, event["repository"]["default_branch"],
                      parse_date(os.environ["CLASSIC_TELEGRAM_ENABLE_AFTER"]),
                      datetime.now(timezone.utc))
+        youtube_id = verify_publication(REPO, run["id"], YOUTUBE_CHANNEL, os.environ["GH_TOKEN"])
         root = pathlib.Path(os.environ.get("CLASSIC_ARTIFACT_PATH", "artifact"))
         # Always attach only the one rendered MP4. Captions are not shell/code.
         paths = [p for p in (root / "video.mp4", root / "output" / "video.mp4") if p.exists()]
@@ -154,9 +169,9 @@ def main():
             title = json.loads(meta.read_text()).get("title", "")
             if not isinstance(title, str):
                 title = ""
-        print(deliver(run, os.environ.get("CLASSIC_TELEGRAM_BOT_TOKEN", ""),
-                      os.environ["GH_TOKEN"], paths[0], title))
-    except Stopped as exc:
+        print(deliver(run, os.environ.get("CLASSIC_DEDICATED_TELEGRAM_BOT_TOKEN", ""),
+                      os.environ["GH_TOKEN"], paths[0], youtube_id, title))
+    except (Stopped, PublicationUnconfirmed) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     except (KeyError, ValueError, TypeError, OSError):
