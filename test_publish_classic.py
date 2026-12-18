@@ -1,6 +1,5 @@
 import copy
-import pathlib
-import tempfile
+from unittest.mock import Mock
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
@@ -49,33 +48,37 @@ class Tests(unittest.TestCase):
                     self.assertNotIn("sendVideo",[i.args[1] for i in api.call_args_list])
 
     def test_persistent_marker_and_no_retry_on_uncertain_send(self):
-        with tempfile.TemporaryDirectory() as temp:
-            vid=pathlib.Path(temp)/"video.mp4"
-            vid.write_bytes(b"0000ftyp" + b"0"*20)
-            seen={}
-            def ledger(gh, key, sha):
-                if key in seen:
-                    return False
-                seen[key] = sha
-                return True
-            with patch.object(p,"preflight"), patch.object(p,"claim",side_effect=ledger), \
-                 patch.object(p,"send",side_effect=p.Stopped("unknown outcome")) as send:
-                run = EVENT["workflow_run"]
-                with self.assertRaises(p.Stopped):
-                    p.deliver(run,"2:dummy","dummy",vid)
-                self.assertIn("already claimed",p.deliver(run,"2:dummy","dummy",vid))
-                self.assertIn("already claimed",p.deliver(dict(run,id=456),"2:dummy","dummy",vid))
-                self.assertEqual(send.call_count,1)
+        vid = Mock()
+        vid.is_file.return_value = True
+        vid.is_symlink.return_value = False
+        vid.stat.return_value.st_size = 28
+        vid.read_bytes.return_value = b"0000ftyp" + b"0"*20
+        seen={}
+        def ledger(gh, key, sha):
+            if key in seen:
+                return False
+            seen[key] = sha
+            return True
+        with patch.object(p,"preflight"), patch.object(p,"claim",side_effect=ledger), \
+             patch.object(p,"send",side_effect=p.Stopped("unknown outcome")) as send:
+            run = EVENT["workflow_run"]
+            with self.assertRaises(p.Stopped):
+                p.deliver(run,"2:dummy","dummy",vid,"llJbiq5Jxy8")
+            self.assertIn("already claimed",p.deliver(run,"2:dummy","dummy",vid,"llJbiq5Jxy8"))
+            self.assertIn("already claimed",p.deliver(dict(run,id=456),"2:dummy","dummy",vid,"llJbiq5Jxy8"))
+            self.assertEqual(send.call_count,1)
 
     def test_ledger_unavailable_blocks_post(self):
-        with tempfile.TemporaryDirectory() as temp:
-            vid=pathlib.Path(temp)/"video.mp4"
-            vid.write_bytes(b"0000ftyp" + b"0"*20)
-            with patch.object(p,"preflight"), patch.object(p,"claim",side_effect=p.Stopped("ledger")), \
-                 patch.object(p,"send") as send:
-                with self.assertRaises(p.Stopped):
-                    p.deliver(EVENT["workflow_run"],"2:dummy","dummy",vid)
-                send.assert_not_called()
+        vid = Mock()
+        vid.is_file.return_value = True
+        vid.is_symlink.return_value = False
+        vid.stat.return_value.st_size = 28
+        vid.read_bytes.return_value = b"0000ftyp" + b"0"*20
+        with patch.object(p,"preflight"), patch.object(p,"claim",side_effect=p.Stopped("ledger")), \
+             patch.object(p,"send") as send:
+            with self.assertRaises(p.Stopped):
+                p.deliver(EVENT["workflow_run"],"2:dummy","dummy",vid,"llJbiq5Jxy8")
+            send.assert_not_called()
 
     def test_expected_telegram_receipt_only(self):
         with patch.object(p,"telegram",return_value={"chat":{"id":p.CHAT},"video":{"file_id":"x"},"message_id":37}) as api:
