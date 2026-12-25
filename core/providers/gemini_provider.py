@@ -3,6 +3,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
+import re
+from core.creative_trial import enabled, lens, prepare_trial, TrialReview
+from core.prompts.story import creative_prompt, STORY_V2_SYSTEM
 import random
 import time
 from typing import Any
@@ -32,6 +36,8 @@ class GeminiStoryProvider(StoryProvider):
         topic = topic or random.choice(self.config.story.topics)
         api_keys = self.config.gemini_api_keys
         if not self.genai or not api_keys:
+            if enabled("story") or os.getenv("CLASSIC_STORY_MODEL","").strip():
+                raise RuntimeError("Comparison needs configured SDK and credentials; no fallback scored")
             self.logger.warning("GEMINI_API_KEY is missing. Using local fallback story.")
             return self._fallback_story(topic)
 
@@ -39,8 +45,20 @@ class GeminiStoryProvider(StoryProvider):
             topic=topic,
             scene_count=self.config.story.scene_count,
         )
+        v2 = enabled("story")
+        if v2:
+            prompt = creative_prompt(topic,self.config.story.scene_count,lens(topic))
+        requested_model = self.config.gemini.model
+        override = os.getenv("CLASSIC_STORY_MODEL","").strip()
+        if override:
+            if override not in {"gemini-3.5-flash-lite","gemini-3.8-flash"}:
+                raise ValueError("Unapproved experiment model; check configuration")
+            requested_model = override
+        # A model comparison must not silently multiply costs across keys or retries.
+        keys = api_keys[:1] if (v2 or override) else api_keys
+        retries = 1 if (v2 or override) else self.config.gemini.max_retries
         last_error: Exception | None = None
-        for key_index, api_key in enumerate(api_keys, start=1):
+        for key_index, api_key in enumerate(keys, start=1):
             try:
                 client = self.genai.Client(api_key=api_key)
             except Exception as exc:
@@ -48,22 +66,31 @@ class GeminiStoryProvider(StoryProvider):
                 self.logger.warning("Gemini client init failed for key %s: %s", key_index, exc)
                 continue
 
-            for attempt in range(1, self.config.gemini.max_retries + 1):
+            for attempt in range(1, retries + 1):
                 try:
                     response = client.models.generate_content(
-                        model=self.config.gemini.model,
+                        model=requested_model,
                         contents=prompt if attempt == 1 else (
                             prompt + f"\nLa respuesta debe tener exactamente {self.config.story.scene_count} "
                             "objetos en scenes. El gancho y la pregunta final van aparte."
                         ),
                         config=self.types.GenerateContentConfig(
-                            system_instruction=STORY_SYSTEM_PROMPT,
+                            system_instruction=STORY_V2_SYSTEM if v2 else STORY_SYSTEM_PROMPT,
                             temperature=self.config.gemini.temperature,
                             response_mime_type="application/json",
                         ),
                     )
+                    version = getattr(response, "model_version", None)
+                    if not isinstance(version,str) or not re.fullmatch(r"[a-zA-Z0-9._:/-]{1,120}",version): version="unknown"
+                    usage=getattr(response,"usage_metadata",None)
+                    counts=[getattr(usage,k,None) for k in ("prompt_token_count","candidates_token_count","thoughts_token_count")]
+                    self.logger.info("Gemini requested=%s served=%s input=%s output=%s thinking=%s",
+                                     requested_model,version,*[v if type(v) is int else "unknown" for v in counts])
                     payload = self._json_from_text(response.text or "")
-                    return self._coerce_story(payload, topic)
+                    story = self._coerce_story(payload, topic)
+                    return prepare_trial(story) if v2 else story
+                except TrialReview:
+                    raise  # Editorial trial failed: no extra charge, no automatic re-generation.
                 except Exception as exc:
                     last_error = exc
                     self.logger.warning(
@@ -72,7 +99,7 @@ class GeminiStoryProvider(StoryProvider):
                         attempt,
                         exc,
                     )
-                    if attempt < self.config.gemini.max_retries:
+                    if attempt < retries:
                         # 503 is serving capacity, not a bad key or exhausted quota.
                         # Give the same model a bounded chance to recover before falling back.
                         code = getattr(exc, "code", None)
@@ -82,6 +109,8 @@ class GeminiStoryProvider(StoryProvider):
                         else:
                             time.sleep(1.5 * attempt)
 
+        if override or v2:
+            raise RuntimeError("Trial did not produce an accepted script; no fallback scored or posted") from None
         self.logger.error("Gemini failed after retries: %s", last_error)
         return self._fallback_story(topic)
 

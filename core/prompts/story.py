@@ -57,3 +57,35 @@ oil painting mood, warm candlelight and cold winter tones, snowy Saint Petersbur
 elegant period costumes, high detail, no text, no logo, no watermark,
 high contrast, deep shadows, evocative and literary
 """
+
+# Opt-in only. Reuse the same JSON contract and the same number of model calls.
+STORY_V2_SYSTEM = """You are an editor of Spanish-language literary miniatures, not a trailer announcer.
+Use spoken, clear Spanish for narration and English only in image_prompt. Respect the credited work's
+genre, country and time period. No quotations from poems, songs or modern translations. Do not invent
+plot, dialogue, dates, biographical links or historical settings. If unsure, omit the claim. JSON only."""
+
+def creative_prompt(topic, scene_count, episode_lens):
+    brief = STORY_USER_PROMPT.split("Rules:",1)[0].replace("a Russian literary classic","the named literary work").format(topic=topic,scene_count=scene_count)
+    shape = STORY_USER_PROMPT.split("Return this exact JSON shape:",1)[1].format(topic=topic,scene_count=scene_count)
+    return brief + """
+Rules:
+- Lens for this episode (adapt to poetry or nonfiction rather than fictionalize it): """ + episode_lens + """
+- First spoken sentence: show one specific object, action, contrast or cost in 6–12 Spanish words.
+  No title announcement, biography introduction, vague secret or hype. The first numbered scene
+  must ADVANCE the opening with another concrete beat, never restate it.
+- Exactly the requested number of numbered scenes, 5–14 spoken words each. Follow one thread:
+  a detail the viewer can see, a change, its consequence, and a final payoff. Facts before suspense.
+  Each scene, INCLUDING the last numbered scene, is a statement. No question inside any numbered scene.
+- ONE question in the complete narration, ONLY in ending_question: a genuine choice tied to
+  the episode, reusing a concrete noun established earlier. No request for likes or generic moral.
+- For each English image_prompt write 12–24 plain words: subject and visible action FIRST,
+  then one meaningful prop or setting detail. Keep identifying features stable; vary shot scale.
+  Direct a coherent sequence, not eight posters: choose two simple recurring illustrated
+  traits for the protagonist and one meaningful object. Repeat the SAME descriptive words
+  when that person or object is actually visible; do not add them to unrelated shots.
+  Cut from detail to orientation to consequence; avoid a row of centered portraits. Give
+  each change of scale a reason. Keep the episode's palette and key light direction consistent.
+  No fake portraits, documentary claims, typography, watermarks or blanket 19th-century styling.
+- Give title as exact Spanish book_title then colon then a 3–7 word specific episode angle,
+  without author, hashtags or promise of a 'secret'. Never fabricate an angle just to fit.
+Return this exact JSON shape:""" + shape

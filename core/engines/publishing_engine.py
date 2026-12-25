@@ -6,6 +6,7 @@ import re
 import unicodedata
 from pathlib import Path
 
+from core.creative_trial import enabled, episode_question, episode_beat
 from core.config import ProjectConfig
 from core.models.assets import RenderResult
 from core.models.story import Story
@@ -35,18 +36,24 @@ def _discovery_caption(story: Story, *, tiktok: bool) -> str:
     # captions, scene teasers and unverified plot claims aren't copied across.
     prefix, _, subtitle = _caption_line(story.title).partition(":")
     angle = subtitle.strip() if prefix.casefold() == work.casefold() else ""
-    format_line = "Literatura rusa en español."
+    trial=enabled("packaging")
+    format_line = "Literatura clásica en español." if trial else "Literatura rusa en español."
     if angle and len(angle) <= 100:
         format_line = f"{angle[:1].upper() + angle[1:]}. {format_line}"
 
     surname = author.split()[-1] if author else ""
     discovery = "#BookTokEnEspanol" if tiktok else "#ClasicosLiterarios"
-    tags = [_hashtag(work), _hashtag(surname), "#LiteraturaRusa", discovery, "#ClasicosEnCorto"]
+    tags = [_hashtag(work), _hashtag(surname), "#LiteraturaClasica" if trial else "#LiteraturaRusa", discovery, "#ClasicosEnCorto"]
     unique: dict[str, str] = {}
     for tag in tags:
         if tag:
             unique.setdefault(tag.casefold(), tag)
     cta = "¿Ya lo leíste?" if tiktok else "¿Qué clásico ruso leerías después?"
+    if trial:
+        cta = episode_question(story) or ("¿Qué elegirías tú?" if tiktok else "¿Qué detalle recordarás mañana?")
+        beat = episode_beat(story)
+        if beat and tiktok: header = beat + "\n\n" + header
+        elif beat: format_line = beat + " " + format_line
     return f"{header}\n\n{format_line} {cta}\n\n{' '.join(unique.values())}\n"
 
 
@@ -82,7 +89,13 @@ def _youtube_metadata(story: Story) -> str:
     lead = f"{credit[:300]}: literatura rusa en español, en un episodio breve."
     if angle:
         lead = f"{lead} En este episodio: {angle}."
-    tags = [_hashtag(work), _hashtag(author.split()[-1]) if author else "", "#LiteraturaRusa"]
+    if enabled("packaging"):
+        lead=lead.replace(": literatura rusa en español,", ": literatura clásica en español,")
+        beat=episode_beat(story)
+        if beat: lead += " " + beat
+        question = episode_question(story)
+        if question: lead += " " + question
+    tags = [_hashtag(work), _hashtag(author.split()[-1]) if author else "", "#LiteraturaClasica" if enabled("packaging") else "#LiteraturaRusa"]
     seen: set[str] = set()
     relevant = []
     for tag in tags:

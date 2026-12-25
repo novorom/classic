@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from core.creative_trial import enabled, compact_accent
 from core.config import ProjectConfig
 from core.engines.camera_engine import CameraEngine
 from core.models.assets import SceneAssets
@@ -59,7 +60,7 @@ class VideoEngine:
                 whisper = None
             clip_duration = duration
             accent_end = voice_end
-            if asset.accent_path:
+            if asset.accent_path and (not enabled("pacing") or compact_accent(asset.index,len(assets))):
                 # Chords begin the instant the narration ends, with no pause.
                 accent = mp.AudioFileClip(str(asset.accent_path)).with_start(voice_end)
                 accent_end = voice_end + float(accent.duration or self.config.audio.accent_tail_seconds)
@@ -77,7 +78,10 @@ class VideoEngine:
                 clip_duration = max(clip_duration, stinger_start + float(stinger.duration or self.config.audio.final_stinger_tail_seconds))
             else:
                 stinger = None
-            video = self._animated_image_clip(asset.subtitle_image_path, asset.index, clip_duration)
+            if enabled("art"):
+                video = self._directed_clip(asset, len(assets)-1, voice_end, clip_duration)
+            else:
+                video = self._animated_image_clip(asset.subtitle_image_path, asset.index, clip_duration)
             mixed_audio = mp.CompositeAudioClip(audio_layers)
             mixed_audio_clips.append(mixed_audio)
             clips.append(video.with_audio(mixed_audio))
@@ -138,6 +142,23 @@ class VideoEngine:
             if error > 11:
                 raise RuntimeError(f"Rendered slide {index + 1} differs from source ({error:.1f})")
         self.logger.info("Verified %d slide midpoints in encoded MP4", len(clips))
+
+    def _directed_clip(self, asset, last, voice_end, duration):
+        import moviepy as mp
+        from core.art_direction import art_frame, caption_pages
+        from core.engines.subtitle_engine import SubtitleEngine, _grade_illustration
+        with Image.open(asset.image_path) as source:
+            clean = source.convert("RGB")
+        if clean.size != self.config.video.size:
+            clean=cover_resize(clean,self.config.video.size)
+        if asset.index != last: clean=_grade_illustration(clean)
+        pages=caption_pages(asset.text,clean.size,SubtitleEngine(self.config,self.logger)._font)
+        def frame(t):
+            im=art_frame(clean,pages,asset.index,last,t,duration,voice_end)
+            if getattr(getattr(self.config,"watermark",None),"enabled",False):
+                im=self._add_watermark(im)
+            return np.array(im)
+        return mp.VideoClip(frame_function=frame,duration=duration).with_fps(self.config.video.fps)
 
     def _animated_image_clip(self, image_path: Path, scene_index: int, duration: float):
         import moviepy as mp
