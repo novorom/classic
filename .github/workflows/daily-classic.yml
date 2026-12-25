@@ -59,6 +59,16 @@ jobs:
         env:
           HF_HUB_DISABLE_XET: "1"
           HF_HUB_DOWNLOAD_TIMEOUT: "30"
+          # Use this repository's owner-configured read token only; no cross-repository secret access.
+          # Free plan + paired UTC lanes must be confirmed before opt-in; no live billing detection.
+          CLASSIC_CF_HERO: ${{ vars.CLASSIC_CF_HERO || '0' }}
+          CLASSIC_CF_ACCOUNT_ID: ${{ vars.CLASSIC_CF_ACCOUNT_ID }}
+          CLASSIC_CF_CONFIRMED_FREE_ACCOUNT: ${{ vars.CLASSIC_CF_CONFIRMED_FREE_ACCOUNT }}
+          CLASSIC_CF_FREE_CHECKED_UTC: ${{ vars.CLASSIC_CF_FREE_CHECKED_UTC }}
+          CF_PAIRED_BUDGET_PROTOCOL: ${{ vars.CF_PAIRED_BUDGET_PROTOCOL }}
+          CF_BUDGET_ANCHOR_UTC: ${{ vars.CF_BUDGET_ANCHOR_UTC }}
+          CLASSIC_CF_RUN_ON_ANCHOR: ${{ vars.CLASSIC_CF_RUN_ON_ANCHOR }}
+          CLASSIC_CF_TOKEN: ${{ github.event_name == 'schedule' && github.run_attempt == '1' && vars.CLASSIC_CF_HERO == '1' && vars.CF_PAIRED_BUDGET_PROTOCOL == 'utc-lanes-v1' && vars.CLASSIC_CF_ACCOUNT_ID != '' && vars.CLASSIC_CF_CONFIRMED_FREE_ACCOUNT == vars.CLASSIC_CF_ACCOUNT_ID && secrets.CLASSIC_CF_TOKEN || '' }}
           CLASSIC_IMAGE_DTYPE: "fp32"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
