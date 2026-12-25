@@ -8,6 +8,7 @@ from tempfile import NamedTemporaryFile
 
 from PIL import Image
 
+from core.creative_trial import enabled, fit_clip_prompt
 from core.config import ProjectConfig
 from core.providers.base import ImageProvider
 from core.utils.image import cover_resize, is_usable_illustration
@@ -106,11 +107,14 @@ class LocalImageProvider(ImageProvider):
         if self._pipe is None:
             self._pipe = self._load_model()
 
+        text = f"{prompt}, {STYLE}"
+        if enabled("visual"):
+            text = fit_clip_prompt(self._pipe.tokenizer,prompt,"cinematic framing, clear subject, no typography")
         for attempt in range(2):
             seed = int.from_bytes(hashlib.sha256(f"{attempt}:{prompt}".encode()).digest()[:4], "big")
             self.logger.info("Drawing %s, attempt %d", output_path.name, attempt + 1)
             result = self._pipe(
-                f"{prompt}, {STYLE}",
+                text,
                 width=WIDTH,
                 height=HEIGHT,
                 num_inference_steps=NUM_STEPS,

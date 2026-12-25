@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from core.creative_trial import enabled
 import logging
 from pathlib import Path
 
@@ -45,6 +46,9 @@ class ImageEngine:
             "cinematic lighting, vertical 9:16, photorealistic, "
             "no text, no watermark, high contrast"
         )
+        if enabled("visual") and story.scenes and story.scenes[0].image_prompt.strip():
+            # Opening and first scene share the actual subject, with distinct framing.
+            hook_prompt = "Close detail, foreground subject: " + story.scenes[0].image_prompt.strip() + ", tight crop"
         self.logger.info("Generating hook image")
         hook_path = self.provider.generate_image(hook_prompt, hook_output)
         self._require_usable(hook_path)

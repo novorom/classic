@@ -1,0 +1,16 @@
+name: Classic Telegram Read-only Preflight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check existing delivery access without sending
+        env:
+          CLASSIC_TELEGRAM_BOT_TOKEN: ${{ secrets.CLASSIC_TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 scripts/telegram_readonly.py --live-read-only
