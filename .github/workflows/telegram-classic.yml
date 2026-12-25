@@ -1,0 +1,54 @@
+name: Classic Telegram (dedicated group)
+on:
+  workflow_run:
+    workflows: ["Daily Russian Classics Reel"]
+    types: [completed]
+    branches: [main]
+permissions: {}
+concurrency:
+  group: telegram-classic-dedicated-v1
+  cancel-in-progress: false
+
+jobs:
+  deliver:
+    if: >-
+      ${{ github.repository == 'novorom/classic' &&
+          github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
+          github.run_attempt == 1 && vars.CLASSIC_TELEGRAM_ENABLED == 'true' &&
+          vars.CLASSIC_TELEGRAM_LEGACY_ISOLATED == 'true' &&
+          vars.CLASSIC_TELEGRAM_ENABLE_AFTER != '' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'schedule' &&
+          github.event.workflow_run.run_attempt == 1 &&
+          github.event.workflow_run.head_repository.full_name == github.repository }}
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: >-
+          python3 -c 'from datetime import datetime, timezone;
+          import json, os, pathlib, publish_classic as p;
+          p.source(json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text()),
+          "main", p.parse_date(os.environ["CLASSIC_TELEGRAM_ENABLE_AFTER"]), datetime.now(timezone.utc))'
+        env:
+          CLASSIC_TELEGRAM_ENABLE_AFTER: ${{ vars.CLASSIC_TELEGRAM_ENABLE_AFTER }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: russian-classics-reel
+          path: validated-episode
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - run: python3 publish_classic.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLASSIC_ARTIFACT_PATH: validated-episode
+          CLASSIC_DEDICATED_TELEGRAM_BOT_TOKEN: ${{ secrets.CLASSIC_DEDICATED_TELEGRAM_BOT_TOKEN }}
+          CLASSIC_TELEGRAM_ENABLED: ${{ vars.CLASSIC_TELEGRAM_ENABLED }}
+          CLASSIC_TELEGRAM_LEGACY_ISOLATED: ${{ vars.CLASSIC_TELEGRAM_LEGACY_ISOLATED }}
+          CLASSIC_TELEGRAM_ENABLE_AFTER: ${{ vars.CLASSIC_TELEGRAM_ENABLE_AFTER }}
