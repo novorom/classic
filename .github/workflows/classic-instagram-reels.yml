@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  editorial-cutover-hold:
+  instagram-reel:
     if: >-
       github.repository == 'novorom/classic' && github.run_attempt == 1 &&
       ((github.event_name == 'workflow_run' &&
@@ -34,18 +34,6 @@ jobs:
         github.event.workflow_run.run_attempt == 1 &&
         github.event.workflow_run.conclusion == 'success') ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
-    permissions: {}
-    runs-on: ubuntu-latest
-    timeout-minutes: 1
-    steps:
-      - name: Hold legacy delivery during approved-master cutover
-        shell: bash
-        run: |
-          echo 'HELD: legacy publication disabled; no media or provider calls.' >> "$GITHUB_STEP_SUMMARY"
-          exit 78
-
-  instagram-reel:
-    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
