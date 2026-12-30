@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 from core.creative_trial import enabled
 import logging
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -35,6 +36,26 @@ class ImageEngine:
         self.image_dir = config.paths.cache / "images"
         self.image_dir.mkdir(parents=True, exist_ok=True)
 
+    def _checked_hero_or_local(self,slot,remote_hint,local_prompt,output,prior):
+        hero=getattr(self,"hero_provider",None)
+        image=hero.try_frame(slot,remote_hint) if hero is not None and slot else None
+        if image is not None:
+            candidate=None
+            try:
+                with NamedTemporaryFile(dir=output.parent,suffix=".jpg",delete=False) as tmp:
+                    candidate=Path(tmp.name)
+                image.save(candidate,format="JPEG",quality=95,optimize=True)
+                self._require_usable(candidate)
+                self._require_distinct([*prior,candidate])
+                candidate.replace(output)
+                return output
+            except (OSError,ValueError,RuntimeError):
+                hero.disable()   # Never repeat a paid-or-free request to repair one image.
+                self.logger.warning("Optional hero still not accepted; falling back locally.")
+            finally:
+                if candidate is not None:candidate.unlink(missing_ok=True)
+        return self.provider.generate_image(local_prompt,output)
+
     def generate_scene_images(self, story: Story) -> list[Path]:
         paths: list[Path] = []
         
@@ -50,7 +71,8 @@ class ImageEngine:
             # Opening and first scene share the actual subject, with distinct framing.
             hook_prompt = "Close detail, foreground subject: " + story.scenes[0].image_prompt.strip() + ", tight crop"
         self.logger.info("Generating hook image")
-        hook_path = self.provider.generate_image(hook_prompt, hook_output)
+        hint = story.scenes[0].image_prompt if story.scenes else ""
+        hook_path = self._checked_hero_or_local("opening",hint,hook_prompt,hook_output,[])
         self._require_usable(hook_path)
         paths.append(hook_path)
         
@@ -58,7 +80,10 @@ class ImageEngine:
         for scene in story.scenes:
             output = self.image_dir / f"scene_{scene.index:02}.jpg"
             self.logger.info("Generating image %s/%s", scene.index, len(story.scenes))
-            path = self.provider.generate_image(scene.image_prompt, output)
+            # Classic's closing book/credits remain entirely local. Second hero is the dramatic turn.
+            turn = len(story.scenes)//2 + 1
+            slot = "turn" if scene.index==turn else None
+            path = self._checked_hero_or_local(slot,scene.image_prompt,scene.image_prompt,output,paths)
             self._require_usable(path)
             paths.append(path)
         self._require_distinct(paths)

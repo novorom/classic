@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import os
+from core.providers.cloudflare_hero import for_episode
 from pathlib import Path
 
 from core.config import ProjectConfig
@@ -48,6 +50,9 @@ class ClassicsPipeline:
         self.config.ensure_directories()
         self.logger.info("Starting Russian Classics Engine")
 
+        # Only an internally selected NEW scheduled story may use the optional transport.
+        self.image_engine.hero_provider = for_episode(os.environ,self.image_engine.provider,
+            self.config.video.size,self.logger,external_story=story is not None,explicit_topic=bool(topic))
         story = story or self.story_engine.generate(topic)
         if [scene.index for scene in story.scenes] != list(range(1, self.config.story.scene_count + 1)):
             raise ValueError(f"Expected {self.config.story.scene_count} consecutively numbered story scenes")
