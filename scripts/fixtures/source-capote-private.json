@@ -1,0 +1,14 @@
+{
+  "project":"classic","private_only":true,
+  "source":{"kind":"literary_work","title":"El capote (Шинель)","credit":"Nikolái Gógol, El capote (1842)","source_url":"https://www.gutenberg.org/cache/epub/36238/pg36238-images.html","rights_note":"Original nineteenth-century public-domain plot. Newly written Spanish synopsis; no quotation or modern translation. Verify distribution and all generated media rights before publication."},
+  "facts":[
+    {"id":"C1","fact":"Akaki Akákievich is a poor St Petersburg clerk who copies official documents and is ridiculed.","location":"The Mantle, opening"},
+    {"id":"C2","fact":"His old coat is beyond repair; he saves money for a replacement made by Petrovich.","location":"The Mantle, before the new coat is completed"},
+    {"id":"C3","fact":"He proudly wears his new cloak; colleagues notice it and he is invited to an evening gathering.","location":"The Mantle, completed coat and gathering"},
+    {"id":"C4","fact":"The new cloak is stolen on his way home.","location":"The Mantle, deserted square after the gathering"},
+    {"id":"C5","fact":"A powerful official rebukes him instead of helping. Akaki becomes ill and dies.","location":"The Mantle, visit to superintendent and death"},
+    {"id":"C6","fact":"A ghost of a clerk is reported in the city, taking cloaks from passers-by regardless of their rank.","location":"The Mantle, ghostly conclusion"},
+    {"id":"C7","fact":"The ghost takes the superintendent's coat, and after this the latter becomes less severe.","location":"The Mantle, final encounter"}
+  ],
+  "payoff_fact_id":"C7","editorial_note":"An interpretation may be presented as a question only: the coat represents dignity and indifference, not a quotation. A test of source grounded direction, not a new release until duplication and rights review."
+}
