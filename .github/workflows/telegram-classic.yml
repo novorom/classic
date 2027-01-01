@@ -1,13 +1,47 @@
-name: Classic Telegram (held)
+name: Classic Telegram
+
 on:
-  workflow_dispatch:
+  workflow_run:
+    workflows: ["Daily Russian Classics Reel"]
+    types: [completed]
+    branches: [main]
+
 permissions: {}
+concurrency:
+  group: classic-telegram-classic
+  cancel-in-progress: false
+
 jobs:
-  held:
+  deliver:
+    if: >-
+      vars.AUTO_PUBLISH_ENABLED == 'true' &&
+      vars.CLASSIC_TELEGRAM_ENABLED == 'true' &&
+      vars.CLASSIC_TELEGRAM_LEGACY_ISOLATED == 'true' &&
+      vars.CLASSIC_TELEGRAM_ENABLE_AFTER != '' &&
+      github.repository == 'novorom/classic' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/daily-classic.yml' &&
+      github.event.workflow_run.head_sha == github.sha &&
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion == 'success'
+    permissions:
+      actions: read
+      contents: write  # Atomic Telegram delivery claims
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 15
     steps:
-      - shell: bash
-        run: |
-          printf "%s\n" "HELD/AWAIT_PRIVATE_DECISION" | tee -a "$GITHUB_STEP_SUMMARY"
-          exit 78
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/download-reel
+      - name: Deliver to Telegram
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLASSIC_ARTIFACT_PATH: validated-episode
+          CLASSIC_TELEGRAM_ENABLED: ${{ vars.CLASSIC_TELEGRAM_ENABLED }}
+          CLASSIC_TELEGRAM_LEGACY_ISOLATED: ${{ vars.CLASSIC_TELEGRAM_LEGACY_ISOLATED }}
+          CLASSIC_TELEGRAM_ENABLE_AFTER: ${{ vars.CLASSIC_TELEGRAM_ENABLE_AFTER }}
+          CLASSIC_DEDICATED_TELEGRAM_BOT_TOKEN: ${{ secrets.CLASSIC_DEDICATED_TELEGRAM_BOT_TOKEN }}
+        run: python3 publish_classic.py
