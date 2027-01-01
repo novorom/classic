@@ -1,34 +1,45 @@
-name: Classic Instagram Reels pilot
+name: Classic Instagram via Zernio
 
 on:
   workflow_run:
     workflows: ["Daily Russian Classics Reel"]
     types: [completed]
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      source_run_id:
-        description: "Successful scheduled or opted-in Classic run ID for a dry run (never publishes)"
-        required: true
-        type: string
 
 permissions: {}
-
 concurrency:
-  group: classic-instagram-reels
+  group: classic-classic-instagram-reels
   cancel-in-progress: false
 
-# Persistent containment. A separate approved private route must actually deliver.
-# This old workflow cannot transfer media; HELD is not a publication.
 jobs:
-  held:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+  deliver:
+    if: >-
+      vars.AUTO_PUBLISH_ENABLED == 'true' &&
+      vars.CLASSIC_INSTAGRAM_PUBLISH_ENABLED == 'true' &&
+      github.repository == 'novorom/classic' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/daily-classic.yml' &&
+      github.event.workflow_run.head_sha == github.sha &&
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion == 'success'
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
-    permissions: {}
-    timeout-minutes: 1
+    timeout-minutes: 15
     steps:
-      - name: HELD - AWAIT_PRIVATE_DECISION
-        shell: bash
-        run: |
-          printf "%s\n" "HELD/AWAIT_PRIVATE_DECISION" | tee -a "$GITHUB_STEP_SUMMARY"
-          exit 78
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/download-reel
+      - run: sudo apt-get update -y && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Deliver to Instagram via Zernio
+        env:
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+          CLASSIC_INSTAGRAM_PUBLISH_ENABLED: ${{ vars.CLASSIC_INSTAGRAM_PUBLISH_ENABLED }}
+          CLASSIC_ZERNIO_INSTAGRAM_ACCOUNT_ID: ${{ vars.CLASSIC_ZERNIO_INSTAGRAM_ACCOUNT_ID }}
+          CLASSIC_INSTAGRAM_EXPECTED_HANDLE: ${{ vars.CLASSIC_INSTAGRAM_EXPECTED_HANDLE }}
+          CLASSIC_ZERNIO_API_KEY: ${{ secrets.CLASSIC_ZERNIO_API_KEY }}
+        run: python3 scripts/classic_instagram_reel.py --run-id "$SOURCE_RUN" --artifact validated-episode --publish
