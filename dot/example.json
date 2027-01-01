@@ -1,0 +1,18 @@
+{
+  "project": "classic",
+  "scenario_id": "coat-01",
+  "aspect": "9:16",
+  "style": "Ink wash, muted amber gaslight, deep blue snow. Continuous motion, no lettering.",
+  "character": "Thin clerk with round brass glasses, russet scarf and charcoal coat. Keep identical face and wardrobe.",
+  "topic": "El capote de Gógol",
+  "title": "La noche del abrigo",
+  "caption": "En las calles heladas de la ciudad, un hombre descubre lo que cuesta un poco de calor.",
+  "description": "Una mirada al destino del funcionario de El capote.",
+  "hashtags": ["#Literatura", "#Gógol"],
+  "scenes": [
+    {"seconds": 7, "prompt": "Track behind the clerk crossing the icy bridge, scarf fluttering, slow push toward the river.", "voiceover": "El viento del río atravesaba su viejo abrigo.", "subtitle": "El viento del río atravesaba su viejo abrigo."},
+    {"seconds": 7, "prompt": "Match cut to his hands sliding coins across a tailor's bench, tilt up to the clerk.", "voiceover": "Durante meses había guardado cada moneda.", "subtitle": "Durante meses había guardado cada moneda."},
+    {"seconds": 7, "prompt": "Orbit as the tailor settles a new charcoal coat onto his shoulders. He smiles.", "voiceover": "Por fin sintió el calor de la lana nueva.", "subtitle": "Por fin sintió el calor de la lana nueva."},
+    {"seconds": 7, "prompt": "Pull back as the clerk walks into a snowstorm. Two long shadows converge behind him.", "voiceover": "Pero alguien seguía sus pasos en la nieve.", "subtitle": "Pero alguien seguía sus pasos en la nieve."}
+  ]
+}
